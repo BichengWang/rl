@@ -8,14 +8,15 @@
 <link rel="canonical" href="https://bichengwang.github.io/rl/post-training-questions.html">
 <meta property="og:title" content="Twelve questions about LLM post-training">
 <meta property="og:description" content="Short answers to twelve questions about SFT, DPO, PPO, GRPO, reward models and RL systems, with interactive figures.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Cpath fill='%23bbd39c' d='M0 0h4v4H0z'/%3E%3Cpath fill='%231c3a34' d='M1 3h2v1H1z'/%3E%3Cpath fill='%23f5c52c' d='M3 3h1v1H3z'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230064e0'/%3E%3Cpath d='M7 23V11h18v12' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&amp;family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,750&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;display=swap">
 <link rel="stylesheet" href="style.css">
 <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header class="top"><div class="wrap">
   <a class="brand" href="index.html">RL learning</a>
   <nav aria-label="Main">
@@ -25,7 +26,7 @@
     <a href="https://github.com/BichengWang/rl">GitHub</a>
   </nav>
 </div></header>
-<main>
+<main id="main">
 <section class="hero"><div class="wrap">
   <h1>Twelve questions about LLM post-training</h1>
   <p class="lead">Post-training turns a raw language model into a useful one. Pick a question. Each one opens with a short answer, then shows the reasons.</p>
@@ -36,8 +37,8 @@
 <div class="head"><div><h2>When do you choose SFT, DPO, PPO or GRPO?</h2>
 <p class="answer">Choose by the feedback you have, and by whether the model needs to try things you have no examples of.</p></div></div>
 <div class="body"><ul class="choices"><li><span>You have good example answers, or are just starting</span><strong>SFT</strong></li>
-<li><span>You have pairs of better and worse answers</span><strong class="plum">DPO</strong></li>
-<li><span>You can score any new answer, and compare several to the same prompt</span><strong class="coral">GRPO</strong></li>
+<li><span>You have pairs of better and worse answers</span><strong class="violet">DPO</strong></li>
+<li><span>You can score any new answer, and compare several to the same prompt</span><strong class="pink">GRPO</strong></li>
 <li><span>You can score results, but only late or after many steps</span><strong class="blue">PPO</strong></li></ul>
 <div class="scroll"><table>
 <thead>
@@ -131,7 +132,7 @@
 <p class="answer">Clip stops a token that has already moved far enough. Min keeps the push for a token that moved the wrong way.</p></div></div>
 <div class="body"><div class="formula">\[L = \mathbb{E}_t\left[\min\big(r_t A_t,\ \operatorname{clip}(r_t, 1-\epsilon, 1+\epsilon)\, A_t\big)\right], \qquad r_t = \frac{\pi_\theta(a_t \mid s_t)}{\pi_\text{old}(a_t \mid s_t)}\]</div>
 <p>Move the ratio and watch where the solid line goes flat (\(\epsilon = 0.2\)). The dashed diagonal is the objective without clipping.</p>
-<div class="figure plain" id="clipping">This figure needs JavaScript.</div>
+<div class="figure" id="clipping">This figure needs JavaScript.</div>
 <p>Take a good token whose probability has halved, so \(r = 0.5\). With clip alone the objective would be a constant 0.8, and nothing would correct the mistake. Min picks 0.5, which still has a gradient.</p>
 <p>Clipping is not a hard limit on how far the policy moves. Track the KL divergence and the share of clipped tokens as well.</p></div>
 </div></section>
@@ -217,7 +218,7 @@
 <p class="answer">Every advantage is zero, so that group teaches nothing.</p></div></div>
 <div class="body"><p>GRPO compares answers within a group. If all are right, or all are wrong, there is nothing to compare. With a success rate \(p\) and \(G\) independent answers, the chance of a mixed group is:</p>
 <div class="formula">\[P(\text{mixed}) = 1 - p^G - (1 - p)^G\]</div>
-<div class="figure plain" id="groups">This figure needs JavaScript.</div>
+<div class="figure" id="groups">This figure needs JavaScript.</div>
 <p>With groups of 8, a prompt solved 1% of the time gives a mixed group only 7.7% of the time. At 50% it is 99.2%.</p>
 <div class="scroll"><table>
 <thead>
@@ -645,7 +646,7 @@
 </table></div></div>
 </div></section>
 </div>
-<section class="band dark"><div class="wrap split">
+<section class="band"><div class="wrap"><div class="panel split">
   <div><h2>Read more</h2><p>New to these methods? Start with <a href="ppo-grpo-dpo.html">PPO, GRPO and DPO, one step at a time</a>.</p><p>All product figures on this page are made-up examples.</p></div>
   <div><ul class="links">
 <li><a href="https://spinningup.openai.com/en/latest/spinningup/rl_intro3.html">Spinning Up: Introduction to Policy Optimization</a> (question 2)</li>
@@ -654,11 +655,28 @@
 <li><a href="https://arxiv.org/abs/2402.03300">DeepSeekMath</a> (questions 1, 4 and 6)</li>
 <li><a href="https://arxiv.org/abs/2409.19256">HybridFlow</a> (question 11)</li>
 </ul></div>
+</div></div></section>
+<section class="next"><div class="wrap">
+  <a class="tile wide" href="cliff-walking.html">
+    <div class="text"><h3>Why SARSA takes the long way round</h3><p>One agent hugs the edge and the other keeps its distance. A single term in the maths makes the difference.</p><span class="more">Watch them learn</span></div>
+    <div class="art"><svg viewBox="0 0 480 160" aria-hidden="true"><path fill="#d6e4f5" d="M0 0h480v160H0z"/><path fill="#0b1a2a" d="M40 120h400v40H40z"/><path fill="#a9e8c4" d="M440 120h40v40h-40z"/><path d="M20 140V100H460V140" fill="none" stroke="#c9215f" stroke-width="7" stroke-linejoin="round"/><path d="M20 140V20H420V60H460V140" fill="none" stroke="#0064e0" stroke-width="7" stroke-linejoin="round"/></svg></div>
+  </a>
 </div></section>
 </main>
 <footer class="foot"><div class="wrap">
-  <p>By Bicheng Wang, under the <a href="https://github.com/BichengWang/rl/blob/main/LICENSE">MIT license</a></p>
-  <p><a href="https://github.com/BichengWang/rl">Code on GitHub</a></p>
+  <div class="cols">
+    <div><h2>Articles</h2><ul>
+      <li><a href="cliff-walking.html">Why SARSA takes the long way round</a></li>
+      <li><a href="ppo-grpo-dpo.html">PPO, GRPO and DPO, one step at a time</a></li>
+      <li><a href="post-training-questions.html">Twelve questions about LLM post-training</a></li></ul></div>
+    <div><h2>Learn</h2><ul>
+      <li><a href="index.html#path">Study path</a></li>
+      <li><a href="index.html#resources">Courses, books and tools</a></li></ul></div>
+    <div><h2>Code</h2><ul>
+      <li><a href="https://github.com/BichengWang/rl">GitHub repository</a></li>
+      <li><a href="https://github.com/BichengWang/rl/blob/main/LICENSE">MIT license</a></li></ul></div>
+  </div>
+  <p class="legal">By Bicheng Wang</p>
 </div></footer>
 <script src="js/post-training.js"></script>
 </body>
