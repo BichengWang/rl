@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twelve questions about LLM post-training</title>
+<meta name="description" content="Short answers to twelve questions about SFT, DPO, PPO, GRPO, reward models and RL systems, with interactive figures.">
+<link rel="canonical" href="https://bichengwang.github.io/rl/post-training-questions.html">
+<meta property="og:title" content="Twelve questions about LLM post-training">
+<meta property="og:description" content="Short answers to twelve questions about SFT, DPO, PPO, GRPO, reward models and RL systems, with interactive figures.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Cpath fill='%23bbd39c' d='M0 0h4v4H0z'/%3E%3Cpath fill='%231c3a34' d='M1 3h2v1H1z'/%3E%3Cpath fill='%23f5c52c' d='M3 3h1v1H3z'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&amp;family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,750&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="index.html">RL learning</a>
+  <nav aria-label="Main">
+    <a href="cliff-walking.html">Cliff walking</a>
+    <a href="ppo-grpo-dpo.html">PPO, GRPO, DPO</a>
+    <a href="post-training-questions.html" aria-current="page">Questions</a>
+    <a href="https://github.com/BichengWang/rl">GitHub</a>
+  </nav>
+</div></header>
+<main>
+<section class="hero"><div class="wrap">
+  <h1>Twelve questions about LLM post-training</h1>
+  <p class="lead">Post-training turns a raw language model into a useful one. Pick a question. Each one opens with a short answer, then shows the reasons.</p>
+  <div class="picker"><div><h3>The maths</h3><ol><li><a href="#q1">When do you choose SFT, DPO, PPO or GRPO?</a></li><li><a href="#q2">How does the policy gradient change token probabilities?</a></li><li><a href="#q3">Why does PPO use both min and clip?</a></li><li><a href="#q4">What are the current, old and reference policies?</a></li><li><a href="#q5">How does GAE balance bias and variance?</a></li><li><a href="#q6">What if every GRPO answer gets the same reward?</a></li></ol></div><div><h3>In practice</h3><ol start="7"><li><a href="#q7">How do you assign credit in a 20-step agent task?</a></li><li><a href="#q8">Reward goes up and quality goes down. What now?</a></li><li><a href="#q9">How do you build and check a reward model?</a></li><li><a href="#q10">How do you avoid forgetting old skills?</a></li><li><a href="#q11">How do you double RL throughput on the same GPUs?</a></li><li><a href="#q12">Improve the model, the harness, retrieval or the data?</a></li></ol></div></div>
+</div></section>
+<div>
+<section class="qa" id="q1"><div class="wrap">
+<div class="head"><div><h2>When do you choose SFT, DPO, PPO or GRPO?</h2>
+<p class="answer">Choose by the feedback you have, and by whether the model needs to try things you have no examples of.</p></div></div>
+<div class="body"><ul class="choices"><li><span>You have good example answers, or are just starting</span><strong>SFT</strong></li>
+<li><span>You have pairs of better and worse answers</span><strong class="plum">DPO</strong></li>
+<li><span>You can score any new answer, and compare several to the same prompt</span><strong class="coral">GRPO</strong></li>
+<li><span>You can score results, but only late or after many steps</span><strong class="blue">PPO</strong></li></ul>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th></th>
+<th>SFT</th>
+<th>DPO</th>
+<th>PPO</th>
+<th>GRPO</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Learns from</td>
+<td>Example answers</td>
+<td>Preference pairs</td>
+<td>Rewards</td>
+<td>Rewards compared within a group</td>
+</tr>
+<tr>
+<td>Tries new answers while training</td>
+<td>No</td>
+<td>No</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Trains a critic</td>
+<td>No</td>
+<td>No</td>
+<td>Yes</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Main limit</td>
+<td>Can only imitate</td>
+<td>Covers only the pairs</td>
+<td>Complexity, critic cost</td>
+<td>Sampling cost, equal rewards</td>
+</tr>
+</tbody>
+</table></div>
+<p>Start with SFT and measure what still fails. Add RL when trying new answers is worth its cost.</p></div>
+</div></section>
+<section class="qa" id="q2"><div class="wrap">
+<div class="head"><div><h2>How does the policy gradient change token probabilities?</h2>
+<p class="answer">It raises the probability of sampled tokens that did better than expected and lowers it for those that did worse.</p></div></div>
+<div class="body"><p>The goal is the highest expected reward over sampled trajectories \(\tau\):</p>
+<div class="formula">\[J(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}[R(\tau)]\]</div>
+<p>Since \(\nabla P = P\, \nabla \log P\), the gradient is an average we can estimate from samples:</p>
+<div class="formula">\[\nabla_\theta J = \mathbb{E}\left[R(\tau)\, \nabla_\theta \log P_\theta(\tau)\right]\]</div>
+<p>The environment doesn't depend on \(\theta\), so only the token probabilities remain. Rewards from before a token can't be its doing, and subtracting a baseline doesn't change the average. That leaves the advantage \(A_t\):</p>
+<div class="formula">\[\nabla_\theta J = \mathbb{E}\left[\sum_t A_t\, \nabla_\theta \log \pi_\theta(a_t \mid s_t)\right]\]</div>
+<p>For one sampled token \(a\) with logits \(z\) and probabilities \(p\), the loss \(-A \log p_a\) has a simple gradient:</p>
+<div class="formula">\[\frac{\partial L}{\partial z_j} = A\,(p_j - \mathbf{1}[j = a])\]</div>
+<p>Say the prompt is <code>1+1=</code>, the model samples "2", and \(A = 1\):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Token</th>
+<th class="num">Probability</th>
+<th class="num">Gradient</th>
+<th>Logit moves</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td class="num">0.2</td>
+<td class="num">+0.2</td>
+<td>↓</td>
+</tr>
+<tr>
+<td><strong>2</strong></td>
+<td class="num">0.5</td>
+<td class="num">−0.5</td>
+<td>↑</td>
+</tr>
+<tr>
+<td>3</td>
+<td class="num">0.3</td>
+<td class="num">+0.3</td>
+<td>↓</td>
+</tr>
+</tbody>
+</table></div>
+<p>A negative advantage reverses every arrow. The reward itself is never differentiated; it only scales the gradient of the log-probability.</p></div>
+</div></section>
+<section class="qa" id="q3"><div class="wrap">
+<div class="head"><div><h2>Why does PPO use both min and clip?</h2>
+<p class="answer">Clip stops a token that has already moved far enough. Min keeps the push for a token that moved the wrong way.</p></div></div>
+<div class="body"><div class="formula">\[L = \mathbb{E}_t\left[\min\big(r_t A_t,\ \operatorname{clip}(r_t, 1-\epsilon, 1+\epsilon)\, A_t\big)\right], \qquad r_t = \frac{\pi_\theta(a_t \mid s_t)}{\pi_\text{old}(a_t \mid s_t)}\]</div>
+<p>Move the ratio and watch where the solid line goes flat (\(\epsilon = 0.2\)). The dashed diagonal is the objective without clipping.</p>
+<div class="figure plain" id="clipping">This figure needs JavaScript.</div>
+<p>Take a good token whose probability has halved, so \(r = 0.5\). With clip alone the objective would be a constant 0.8, and nothing would correct the mistake. Min picks 0.5, which still has a gradient.</p>
+<p>Clipping is not a hard limit on how far the policy moves. Track the KL divergence and the share of clipped tokens as well.</p></div>
+</div></section>
+<section class="qa" id="q4"><div class="wrap">
+<div class="head"><div><h2>What are the current, old and reference policies?</h2>
+<p class="answer">The current policy is being trained, the old one wrote the samples, and the reference one marks where training started.</p></div></div>
+<div class="body"><div class="scroll"><table>
+<thead>
+<tr>
+<th>Policy</th>
+<th>Purpose</th>
+<th>Changes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\pi_\theta\), current</td>
+<td>The model being trained</td>
+<td>After every optimizer step</td>
+</tr>
+<tr>
+<td>\(\pi_\text{old}\), old</td>
+<td>Wrote this batch of answers</td>
+<td>With every new batch</td>
+</tr>
+<tr>
+<td>\(\pi_\text{ref}\), reference</td>
+<td>Keeps earlier behaviour</td>
+<td>Usually never, within a stage</td>
+</tr>
+</tbody>
+</table></div>
+<p>Current against old limits each batch's change, through the ratio. Current against reference limits the total drift, through a penalty on \(D_\text{KL}(\pi_\theta \,\|\, \pi_\text{ref})\).</p>
+<p><strong>If current and old start out identical, why does anything change?</strong> The ratio is 1, but its gradient is not zero: \(\nabla_\theta r_t = r_t\, \nabla_\theta \log \pi_\theta(a_t \mid s_t)\).</p></div>
+</div></section>
+<section class="qa" id="q5"><div class="wrap">
+<div class="head"><div><h2>How does GAE balance bias and variance?</h2>
+<p class="answer">\(\lambda\) sets how far to trust the critic's forecast compared with the rewards that really arrived.</p></div></div>
+<div class="body"><div class="formula">\[\delta_t = r_t + \gamma V(s_{t+1}) - V(s_t), \qquad A_t = \delta_t + \gamma \lambda A_{t+1}\]</div>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th class="num">\(\lambda\)</th>
+<th>Relies on</th>
+<th>Bias</th>
+<th>Variance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="num">0</td>
+<td>The critic, one step ahead</td>
+<td>High if the critic is poor</td>
+<td>Low</td>
+</tr>
+<tr>
+<td class="num">0.95</td>
+<td>A mix</td>
+<td>Medium</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td class="num">1</td>
+<td>The rewards of the whole episode</td>
+<td>Low</td>
+<td>High</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>def compute_gae(rewards, values, dones, gamma=0.99, lam=0.95):
+    """values has one more entry than rewards; dones marks true episode ends."""
+    advantages, gae = [0.0] * len(rewards), 0.0
+    for t in reversed(range(len(rewards))):
+        alive = 0.0 if dones[t] else 1.0
+        delta = rewards[t] + gamma * values[t + 1] * alive - values[t]
+        gae = delta + gamma * lam * alive * gae
+        advantages[t] = gae
+    return advantages</code></pre>
+<p>On long tasks, check how well the critic predicts before lowering \(\lambda\).</p></div>
+</div></section>
+<section class="qa" id="q6"><div class="wrap">
+<div class="head"><div><h2>What if every GRPO answer gets the same reward?</h2>
+<p class="answer">Every advantage is zero, so that group teaches nothing.</p></div></div>
+<div class="body"><p>GRPO compares answers within a group. If all are right, or all are wrong, there is nothing to compare. With a success rate \(p\) and \(G\) independent answers, the chance of a mixed group is:</p>
+<div class="formula">\[P(\text{mixed}) = 1 - p^G - (1 - p)^G\]</div>
+<div class="figure plain" id="groups">This figure needs JavaScript.</div>
+<p>With groups of 8, a prompt solved 1% of the time gives a mixed group only 7.7% of the time. At 50% it is 99.2%.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>What you see</th>
+<th>What to try</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>All correct</td>
+<td>Harder prompts</td>
+</tr>
+<tr>
+<td>All wrong</td>
+<td>Easier prompts first, or better SFT examples</td>
+</tr>
+<tr>
+<td>Nearly identical answers</td>
+<td>A higher sampling temperature</td>
+</tr>
+<tr>
+<td>A reward that is too coarse</td>
+<td>Partial credit, once checked</td>
+</tr>
+<tr>
+<td>Many wasted groups</td>
+<td>Skip them and sample more, as <a href="https://arxiv.org/abs/2503.14476">DAPO</a> does</td>
+</tr>
+</tbody>
+</table></div>
+<p>Larger groups are mixed more often, but the same budget then covers fewer prompts.</p></div>
+</div></section>
+<section class="qa" id="q7"><div class="wrap">
+<div class="head"><div><h2>How do you assign credit in a 20-step agent task?</h2>
+<p class="answer">Start with the final outcome, add estimates for each step, and pay for replays only at the decisions that matter.</p></div></div>
+<div class="body"><p>Suppose an agent picks an outdated memory at step 7 and fails at step 20. A reward for the whole run blames all 20 steps equally.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Method</th>
+<th>How it works</th>
+<th>Cost</th>
+<th>Credit for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GRPO on the outcome</td>
+<td>Compares whole runs</td>
+<td>Low</td>
+<td>The run</td>
+</tr>
+<tr>
+<td>PPO with GAE</td>
+<td>A critic values each state</td>
+<td>Medium</td>
+<td>Each step or token</td>
+</tr>
+<tr>
+<td>Process reward model</td>
+<td>A model scores each step</td>
+<td>Medium to high</td>
+<td>Each step</td>
+</tr>
+<tr>
+<td>Replays from one state</td>
+<td>Tries other actions and compares</td>
+<td>High</td>
+<td>One decision</td>
+</tr>
+</tbody>
+</table></div>
+<p>Replays estimate the value of an action by averaging what follows it:</p>
+<div class="formula">\[Q(s_t, a_t) \approx \frac{1}{K} \sum_{k=1}^{K} R(\tau_k), \qquad A_t = Q(s_t, a_t) - V(s_t)\]</div>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th class="num">Step</th>
+<th>Action</th>
+<th class="num">\(Q\)</th>
+<th class="num">\(V\)</th>
+<th class="num">Advantage</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="num">3</td>
+<td>Search memory</td>
+<td class="num">0.85</td>
+<td class="num">0.80</td>
+<td class="num">+0.05</td>
+</tr>
+<tr>
+<td class="num">7</td>
+<td>Pick the outdated memory</td>
+<td class="num">0.10</td>
+<td class="num">0.75</td>
+<td class="num"><strong>−0.65</strong></td>
+</tr>
+<tr>
+<td class="num">12</td>
+<td>Call the tool correctly</td>
+<td class="num">0.12</td>
+<td class="num">0.10</td>
+<td class="num">+0.02</td>
+</tr>
+</tbody>
+</table></div>
+<p>Step 12 was fine even though the run failed. In the loss, include only tokens the model wrote, and mask out tool results.</p></div>
+</div></section>
+<section class="qa" id="q8"><div class="wrap">
+<div class="head"><div><h2>Reward goes up and quality goes down. What now?</h2>
+<p class="answer">Hold the release, then find out whether the reward, the data, the training code or the serving setup is to blame.</p></div></div>
+<div class="body"><div class="scroll"><table>
+<thead>
+<tr>
+<th>Suspect</th>
+<th>Check</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The model games the reward</td>
+<td>Read high-reward failures</td>
+<td>A better reward</td>
+</tr>
+<tr>
+<td>The reward model is biased</td>
+<td>Compare with fresh human ratings</td>
+<td>New preference pairs</td>
+</tr>
+<tr>
+<td>Training data is unlike real use</td>
+<td>Compare the two by segment</td>
+<td>Rebalance the data</td>
+</tr>
+<tr>
+<td>Too much optimization</td>
+<td>Plot reward against quality and KL</td>
+<td>Stop earlier, regularize</td>
+</tr>
+<tr>
+<td>Answers all look alike</td>
+<td>Measure entropy and diversity</td>
+<td>Adjust exploration</td>
+</tr>
+<tr>
+<td>A training bug</td>
+<td>Audit masks, rewards and log-probabilities</td>
+<td>Fix it</td>
+</tr>
+<tr>
+<td>Serving differs from training</td>
+<td>Run the same input through both</td>
+<td>Align templates, tools and decoding</td>
+</tr>
+</tbody>
+</table></div>
+<p>For example, a reward for recalling memories can teach an agent to recall everything:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th></th>
+<th class="num">Before</th>
+<th class="num">After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Training reward</td>
+<td class="num">0.65</td>
+<td class="num">0.92</td>
+</tr>
+<tr>
+<td>Memory recall</td>
+<td class="num">80%</td>
+<td class="num">96%</td>
+</tr>
+<tr>
+<td>Memory precision</td>
+<td class="num">90%</td>
+<td class="num">60%</td>
+</tr>
+<tr>
+<td>Task success</td>
+<td class="num">85%</td>
+<td class="num">72%</td>
+</tr>
+</tbody>
+</table></div>
+<p>Reward the finished task instead, with a small cost for needless recalls. Keep one evaluation set entirely outside training: optimizing hard against a learned reward is <a href="https://arxiv.org/abs/2210.10760">known to make true quality fall</a>.</p></div>
+</div></section>
+<section class="qa" id="q9"><div class="wrap">
+<div class="head"><div><h2>How do you build and check a reward model?</h2>
+<p class="answer">Treat it as its own product, with its own data, tests and monitoring.</p></div></div>
+<div class="body"><ol class="cycle"><li>Define what good means</li><li>Collect preference pairs</li><li>Train</li><li>Test offline</li><li>Do a small RL run</li><li>Have people check it</li></ol><p>New failures go back into step 2.</p>
+<p>Use code to check anything code can check, such as a citation or a test result. Use a learned model for the subjective parts. The usual training loss makes the preferred answer \(y_w\) score above the rejected one \(y_l\), as in <a href="https://arxiv.org/abs/2203.02155">InstructGPT</a>:</p>
+<div class="formula">\[L = -\mathbb{E}\left[\log \sigma\big(r_\phi(x, y_w) - r_\phi(x, y_l)\big)\right]\]</div>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Test</th>
+<th>What it catches</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Accuracy on unseen pairs</td>
+<td>Poor ranking</td>
+</tr>
+<tr>
+<td>Calibration</td>
+<td>False confidence</td>
+</tr>
+<tr>
+<td>Other domains</td>
+<td>Poor generalization</td>
+</tr>
+<tr>
+<td>Pairs of equal length</td>
+<td>A taste for long answers</td>
+</tr>
+<tr>
+<td>Adversarial answers</td>
+<td>Ways to game it</td>
+</tr>
+<tr>
+<td>Best-of-N sampling</td>
+<td>What happens under optimization</td>
+</tr>
+</tbody>
+</table></div>
+<p>A reward model can do well offline and still fail in RL, because training actively looks for its weak spots.</p></div>
+</div></section>
+<section class="qa" id="q10"><div class="wrap">
+<div class="head"><div><h2>How do you avoid forgetting old skills?</h2>
+<p class="answer">Set a floor for every skill you need to keep, and test against it.</p></div></div>
+<div class="body"><div class="formula">\[\max_\theta J_\text{domain}(\theta) \quad \text{subject to} \quad M_k(\theta) \ge M_k(\theta_0) - \epsilon_k\]</div>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Technique</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mix in general data</td>
+<td>Keeps practising old skills</td>
+</tr>
+<tr>
+<td>KL penalty</td>
+<td>Limits drift from the reference model</td>
+</tr>
+<tr>
+<td>Lower learning rate, early stopping</td>
+<td>Smaller changes</td>
+</tr>
+<tr>
+<td>LoRA or adapters</td>
+<td>Fewer weights change</td>
+</tr>
+</tbody>
+</table></div>
+<p>InstructGPT reduced its losses on general benchmarks by mixing pretraining updates into RL. None of these techniques guarantees anything, so write the limits down before training, for example "task success up 5 points, general reasoning down no more than 1".</p></div>
+</div></section>
+<section class="qa" id="q11"><div class="wrap">
+<div class="head"><div><h2>How do you double RL throughput on the same GPUs?</h2>
+<p class="answer">Profile the whole loop first. Sampling is often the slowest part, and speeding up one part is rarely enough.</p></div></div>
+<div class="body"><div class="scroll"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th class="num">Now</th>
+<th class="num">Target</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sample answers</td>
+<td class="num">70 s</td>
+<td class="num">28 s</td>
+</tr>
+<tr>
+<td>Rewards and tools</td>
+<td class="num">10 s</td>
+<td class="num">5 s</td>
+</tr>
+<tr>
+<td>Train</td>
+<td class="num">15 s</td>
+<td class="num">13 s</td>
+</tr>
+<tr>
+<td>Sync weights</td>
+<td class="num">5 s</td>
+<td class="num">4 s</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td class="num"><strong>100 s</strong></td>
+<td class="num"><strong>50 s</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>Amdahl's law shows why. Doubling the speed of sampling alone, at 70% of the time, gives:</p>
+<div class="formula">\[S = \frac{1}{0.3 + 0.7 / 2} = 1.54\]</div>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Bottleneck</th>
+<th>What to try</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sampling</td>
+<td>Continuous batching, prefix caching</td>
+</tr>
+<tr>
+<td>A few very long answers</td>
+<td>Group by length, schedule asynchronously</td>
+</tr>
+<tr>
+<td>Tools and rewards</td>
+<td>Run in parallel, batch, cache where safe</td>
+</tr>
+<tr>
+<td>Padding in training</td>
+<td>Pack sequences together</td>
+</tr>
+<tr>
+<td>Idle GPUs</td>
+<td>Overlap sampling with training</td>
+</tr>
+<tr>
+<td>Weight sync</td>
+<td>Faster resharding, as in <a href="https://arxiv.org/abs/2409.19256">HybridFlow</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>Overlapping means some answers come from a slightly older model, so watch the ratios, KL and clipped share. The number to improve is quality gained per GPU-hour, not tokens per second.</p></div>
+</div></section>
+<section class="qa" id="q12"><div class="wrap">
+<div class="head"><div><h2>Improve the model, the harness, retrieval or the data?</h2>
+<p class="answer">Replace one part at a time with a perfect version, and see how much the result improves.</p></div></div>
+<div class="body"><p>The <em>harness</em> is the code around the model: prompts, tools and control flow.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Experiment</th>
+<th class="num">Task success</th>
+<th class="num">Gain</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Baseline</td>
+<td class="num">62%</td>
+<td class="num"></td>
+</tr>
+<tr>
+<td>Perfect retrieval</td>
+<td class="num">84%</td>
+<td class="num"><strong>+22</strong></td>
+</tr>
+<tr>
+<td>Perfect tool choice</td>
+<td class="num">70%</td>
+<td class="num">+8</td>
+</tr>
+<tr>
+<td>Stronger model</td>
+<td class="num">68%</td>
+<td class="num">+6</td>
+</tr>
+<tr>
+<td>Better examples</td>
+<td class="num">66%</td>
+<td class="num">+4</td>
+</tr>
+<tr>
+<td>Perfect retrieval and stronger model</td>
+<td class="num">91%</td>
+<td class="num">+29</td>
+</tr>
+</tbody>
+</table></div>
+<p>Here retrieval comes first. Then check how much of the 22 points a real improvement can win. The gains don't simply add up, because the parts affect each other.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Where to work</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The model lacks a current fact</td>
+<td>Retrieval</td>
+</tr>
+<tr>
+<td>The fact was found but never reached the model</td>
+<td>Context building</td>
+</tr>
+<tr>
+<td>The model had the evidence and ignored it</td>
+<td>SFT, DPO or RL</td>
+</tr>
+<tr>
+<td>It keeps choosing the wrong tool</td>
+<td>Harness or training</td>
+</tr>
+<tr>
+<td>No example shows the behaviour</td>
+<td>Training data</td>
+</tr>
+<tr>
+<td>A fixed workflow keeps failing</td>
+<td>Harness</td>
+</tr>
+</tbody>
+</table></div></div>
+</div></section>
+</div>
+<section class="band dark"><div class="wrap split">
+  <div><h2>Read more</h2><p>New to these methods? Start with <a href="ppo-grpo-dpo.html">PPO, GRPO and DPO, one step at a time</a>.</p><p>All product figures on this page are made-up examples.</p></div>
+  <div><ul class="links">
+<li><a href="https://spinningup.openai.com/en/latest/spinningup/rl_intro3.html">Spinning Up: Introduction to Policy Optimization</a> (question 2)</li>
+<li><a href="https://spinningup.openai.com/en/latest/algorithms/ppo.html">Spinning Up: PPO</a> (questions 3 and 4)</li>
+<li><a href="https://arxiv.org/abs/1506.02438">Generalized Advantage Estimation</a> (questions 5 and 7)</li>
+<li><a href="https://arxiv.org/abs/2402.03300">DeepSeekMath</a> (questions 1, 4 and 6)</li>
+<li><a href="https://arxiv.org/abs/2409.19256">HybridFlow</a> (question 11)</li>
+</ul></div>
+</div></section>
+</main>
+<footer class="foot"><div class="wrap">
+  <p>By Bicheng Wang, under the <a href="https://github.com/BichengWang/rl/blob/main/LICENSE">MIT license</a></p>
+  <p><a href="https://github.com/BichengWang/rl">Code on GitHub</a></p>
+</div></footer>
+<script src="js/post-training.js"></script>
+</body>
+</html>

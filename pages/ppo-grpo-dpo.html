@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PPO, GRPO and DPO, one step at a time</title>
+<meta name="description" content="See how PPO, GRPO and DPO turn feedback into a change in the model, with a step-by-step animation and a live simulator.">
+<link rel="canonical" href="https://bichengwang.github.io/rl/ppo-grpo-dpo.html">
+<meta property="og:title" content="PPO, GRPO and DPO, one step at a time">
+<meta property="og:description" content="See how PPO, GRPO and DPO turn feedback into a change in the model, with a step-by-step animation and a live simulator.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Cpath fill='%23bbd39c' d='M0 0h4v4H0z'/%3E%3Cpath fill='%231c3a34' d='M1 3h2v1H1z'/%3E%3Cpath fill='%23f5c52c' d='M3 3h1v1H3z'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&amp;family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,750&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="index.html">RL learning</a>
+  <nav aria-label="Main">
+    <a href="cliff-walking.html">Cliff walking</a>
+    <a href="ppo-grpo-dpo.html" aria-current="page">PPO, GRPO, DPO</a>
+    <a href="post-training-questions.html">Questions</a>
+    <a href="https://github.com/BichengWang/rl">GitHub</a>
+  </nav>
+</div></header>
+<main>
+<section class="hero"><div class="wrap">
+  <h1>PPO, GRPO and DPO, one step at a time</h1>
+  <p class="lead">All three teach a language model from feedback, and all three end by nudging its weights. What differs is where the signal comes from. Follow the question “1+1=” all the way through.</p>
+  <div class="figure map" id="walkthrough">This figure needs JavaScript.</div>
+</div></section>
+
+<section class="band"><div class="wrap split">
+  <div><h2>Who gets the credit?</h2>
+  <p>The answer “The answer is 2” was right. Which words deserve the praise?</p>
+  <p><strong class="blue">PPO</strong> trains a second model, the critic, to predict the score at every word. A word earns credit when things turn out better than the critic expected. The last word gets little, because by then the critic already expected a right answer.</p>
+  <p><strong class="coral">GRPO</strong> has no critic. It samples several answers, compares their scores, and gives every word in an answer the same credit.</p></div>
+  <div><svg class="chart" viewBox="0 0 640 300" role="img" aria-label="PPO gives the four tokens 0.642, 0.570, 0.495 and 0.100. GRPO gives each token 1."><line class="axis" x1="20" x2="620" y1="250" y2="250"/><rect x="30" y="122" width="55" height="128" fill="#2262ae"/><rect x="90" y="50" width="55" height="200" fill="#cf4024"/><text class="t1" x="57" y="115" text-anchor="middle">0.64</text><text class="t2" x="117" y="43" text-anchor="middle">1.00</text><text x="87" y="275" text-anchor="middle" style="fill:#17302b">The</text><rect x="180" y="136" width="55" height="114" fill="#2262ae"/><rect x="240" y="50" width="55" height="200" fill="#cf4024"/><text class="t1" x="207" y="129" text-anchor="middle">0.57</text><text class="t2" x="267" y="43" text-anchor="middle">1.00</text><text x="237" y="275" text-anchor="middle" style="fill:#17302b">answer</text><rect x="330" y="151" width="55" height="99" fill="#2262ae"/><rect x="390" y="50" width="55" height="200" fill="#cf4024"/><text class="t1" x="357" y="144" text-anchor="middle">0.49</text><text class="t2" x="417" y="43" text-anchor="middle">1.00</text><text x="387" y="275" text-anchor="middle" style="fill:#17302b">is</text><rect x="480" y="230" width="55" height="20" fill="#2262ae"/><rect x="540" y="50" width="55" height="200" fill="#cf4024"/><text class="t1" x="507" y="223" text-anchor="middle">0.10</text><text class="t2" x="567" y="43" text-anchor="middle">1.00</text><text x="537" y="275" text-anchor="middle" style="fill:#17302b">2</text></svg><p><span class="dot blue"></span>PPO <span class="dot coral" style="margin-left:1rem"></span>GRPO. This credit is called the advantage.</p></div>
+</div></section>
+
+<section class="band green"><div class="wrap">
+  <div class="intro"><h2>From credit to a changed model</h2>
+  <p>Shrink the model to a single weight. It can answer “2” or “3”, each with a 50% chance. We sample 2, 3, 2, 3 and update once.</p></div>
+  <div class="methods">
+    <div class="blue"><h3>PPO</h3><p>Praises each “2” by 0.5 and blames each “3” by 0.5, compared with the critic’s guess.</p><p style="font:750 2.6rem var(--head)">50% to 53.12%</p></div>
+    <div class="coral"><h3>GRPO</h3><p>Praises by 1 and blames by 1, because it divides by the spread of the group.</p><p style="font:750 2.6rem var(--head)">50% to 56.22%</p></div>
+    <div class="plum"><h3>DPO</h3><p>Is told only that “2” is better than “3”, and widens the gap between them.</p><p style="font:750 2.6rem var(--head)">50% to 56.22%</p></div>
+  </div>
+  <p style="margin-top:2rem">GRPO is not faster by nature. Its first step is bigger here because it rescales the credit, and PPO is often run with rescaling too.</p>
+  <details><summary>See the formulas</summary>
+    <p>PPO’s advantage works backwards from the last word, with the critic’s guess \(V\):</p>
+    <div class="formula">\[\delta_t = r_t + \gamma V_{t+1} - V_t, \qquad A_t = \delta_t + \gamma \lambda A_{t+1}\]</div>
+    <p>GRPO’s advantage compares an answer’s reward with its group:</p>
+    <div class="formula">\[A_i = \frac{R_i - \operatorname{mean}(R)}{\operatorname{std}(R) + \varepsilon}\]</div>
+    <p>Both then use the same loss, where \(\rho\) is the new probability divided by the old one:</p>
+    <div class="formula">\[L = -\operatorname{mean}\big[\min(\rho A,\ \operatorname{clip}(\rho, 0.8, 1.2)\,A)\big]\]</div>
+    <p>DPO compares the preferred answer \(y^+\) and the rejected one \(y^-\) with a frozen reference model:</p>
+    <div class="formula">\[L = -\log \sigma\left(\beta \left[\log\frac{\pi_\theta(y^+)}{\pi_\text{ref}(y^+)} - \log\frac{\pi_\theta(y^-)}{\pi_\text{ref}(y^-)}\right]\right)\]</div>
+  </details>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <div class="intro"><h2>Now you train it</h2>
+  <p>Press “Update once” a few times until PPO and GRPO stop. “New batch” gets them moving again. Then give all four answers the same reward and see who still learns.</p></div>
+  <div class="figure plain" id="simulator">This figure needs JavaScript.</div>
+  <div class="split" style="margin-top:2.5rem">
+    <div><h3>PPO and GRPO stop themselves</h3><p>Once “2” is more than 1.2 times as likely as before, clipping removes the push. They stop just past 60%, at 62.09% and 62.16%, because clipping isn’t a hard limit.</p></div>
+    <div><h3>DPO keeps going</h3><p>Its push shrinks but never reaches zero, so it can train on the same pair for a long time. Watch for overfitting.</p></div>
+    <div><h3>Equal rewards silence GRPO</h3><p>With nothing to compare, its signal is zero. PPO still learns if the critic guessed wrong.</p></div>
+  </div>
+  <p style="margin-top:1rem">The simulator reuses the same four answers in every batch. Real training samples new ones.</p>
+</div></section>
+
+<section class="band green"><div class="wrap split">
+  <div><h2>One model, several copies</h2><p>GRPO removes the critic. It does not remove the old policy. In practice nobody keeps a full second copy of the old policy, only the probabilities it gave to its answers.</p></div>
+  <div class="scroll"><table><thead><tr><th>Model</th><th>PPO</th><th>GRPO</th><th>DPO</th></tr></thead><tbody>
+    <tr><td><strong>Current</strong>, being trained</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+    <tr><td><strong>Old</strong>, wrote this batch of answers</td><td>Yes</td><td>Yes</td><td>No</td></tr>
+    <tr><td><strong>Reference</strong>, a frozen anchor</td><td>Common</td><td>Common</td><td>Yes</td></tr>
+    <tr><td><strong>Critic</strong>, predicts the score</td><td>Yes</td><td>No</td><td>No</td></tr></tbody></table></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <div class="intro"><h2>Which one should you try first?</h2></div>
+  <div class="methods">
+    <div class="blue"><h3>PPO</h3><dl><dt>Try it when</dt><dd>Rewards come late, after many steps</dd><dt>You need</dt><dd>A reward for each answer</dd><dt>Watch out for</dt><dd>The work of training a good critic</dd></dl></div>
+    <div class="coral"><h3>GRPO</h3><dl><dt>Try it when</dt><dd>Answers can be checked automatically</dd><dt>You need</dt><dd>A reward for each answer</dd><dt>Watch out for</dt><dd>Groups where every reward is equal</dd></dl></div>
+    <div class="plum"><h3>DPO</h3><dl><dt>Try it when</dt><dd>You already have preference data</dd><dt>You need</dt><dd>Pairs of better and worse answers</dd><dt>Watch out for</dt><dd>Anything the pairs don’t cover</dd></dl></div>
+  </div>
+</div></section>
+
+<section class="band dark"><div class="wrap split">
+  <div><h2>The same thing in PyTorch</h2>
+  <p>Only the source of the signal changes. After five updates this prints 62.09%, 62.16% and 72.77%.</p>
+  <p>The <a href="https://github.com/BichengWang/rl/blob/main/src/rl_learning/policy_updates.py">version in the repo</a> writes every gradient out by hand and needs only the standard library.</p>
+  <p>The papers: <a href="https://arxiv.org/abs/1707.06347">PPO</a>, <a href="https://arxiv.org/abs/1506.02438">GAE</a>, <a href="https://arxiv.org/abs/2402.03300">GRPO</a> and <a href="https://arxiv.org/abs/2305.18290">DPO</a>.</p>
+  <p><a class="button" style="color:var(--ink)" href="post-training-questions.html">Read the twelve questions</a></p></div>
+<pre><code>import torch
+import torch.nn.functional as F
+
+
+def policy_loss(logp, old_logp, advantage, clip=0.2):  # PPO and GRPO
+    ratio = torch.exp(logp - old_logp)
+    return -torch.minimum(ratio * advantage, ratio.clamp(1 - clip, 1 + clip) * advantage).mean()
+
+
+def dpo_loss(logp, ref_logp, beta=1.0):  # index 0 is chosen, index 1 is rejected
+    return -F.logsigmoid(beta * ((logp[0] - logp[1]) - (ref_logp[0] - ref_logp[1])))
+
+
+answers = torch.tensor([0, 1, 0, 1])  # 0 means "2", 1 means "3"
+rewards = torch.tensor([1.0, 0.0, 1.0, 0.0])
+frozen = torch.log(torch.tensor([0.5, 0.5]))  # the old and the reference policy
+advantages = {
+    "PPO": rewards - 0.5,  # the critic guessed 0.5
+    "GRPO": (rewards - rewards.mean()) / (rewards.std(unbiased=False) + 1e-8),
+}
+
+for name in ("PPO", "GRPO", "DPO"):
+    z = torch.tensor(0.0, requires_grad=True)
+    optimizer = torch.optim.SGD([z], lr=0.5)
+    for _ in range(5):
+        logp = F.log_softmax(torch.stack([z, torch.zeros_like(z)]), dim=0)
+        if name == "DPO":
+            loss = dpo_loss(logp, frozen)
+        else:
+            loss = policy_loss(logp[answers], frozen[answers], advantages[name])
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+    print(name, f"P(2) = {torch.sigmoid(z).item():.2%}")</code></pre>
+</div></section>
+</main>
+<footer class="foot"><div class="wrap">
+  <p>By Bicheng Wang, under the <a href="https://github.com/BichengWang/rl/blob/main/LICENSE">MIT license</a></p>
+  <p><a href="https://github.com/BichengWang/rl">Code on GitHub</a></p>
+</div></footer>
+<script src="js/policy-updates.js"></script>
+</body>
+</html>

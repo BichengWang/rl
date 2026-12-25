@@ -1,11 +1,11 @@
-// Figures for articles/ppo-grpo-dpo.md. The maths mirrors src/rl_learning/policy_updates.py.
+// Figures for ppo-grpo-dpo.html. The maths mirrors src/rl_learning/policy_updates.py.
 (() => {
   const sigmoid = (x) => 1 / (1 + Math.exp(-x));
   const signed = (x, digits = 2) => {
     const text = Math.abs(x).toFixed(digits);
     return Number(text) === 0 ? text : (x > 0 ? "+" : "−") + text;
   };
-  const tone = (x) => (x > 1e-9 ? "rl-pos" : x < -1e-9 ? "rl-neg" : "");
+  const tone = (x) => (x > 1e-9 ? "pos" : x < -1e-9 ? "neg" : "");
 
   function gae(rewards, values, lam = 0.95) {
     const out = [];
@@ -47,7 +47,7 @@
     const group = [1, 0, 1, 0], groupAdv = groupAdvantages(group);
 
     const row = (name, cells, isNew, colour) =>
-      `<tr class="${isNew ? "rl-new" : ""}"><th scope="row">${name}</th>` +
+      `<tr class="${isNew ? "new" : ""}"><th scope="row">${name}</th>` +
       cells.map((c) => `<td class="${colour ? tone(c) : ""}">${colour ? signed(c, colour) : c}</td>`).join("") + "</tr>";
 
     function ppoLane(step) {
@@ -83,13 +83,13 @@
       const p = { 7: 0.5, 8: 0.55, 9: 0.65 }[step];
       const ratio = p / 0.5, objective = Math.min(ratio, 1.2);
       const meter = (value, limit) =>
-        `<div class="rl-meter"><span style="width:${value * 100}%"></span>${limit ? '<i style="left:60%"></i>' : ""}</div>`;
-      return `<div class="rl-lane"><h4>PPO and GRPO: the token “2”, advantage +1</h4><table class="rl-grid">
+        `<div class="meter"><span style="width:${value * 100}%"></span>${limit ? '<i style="left:60%"></i>' : ""}</div>`;
+      return `<div class="lane"><h3>PPO and GRPO: the token “2”, advantage +1</h3><table class="grid">
         <tr><th scope="row">π_old</th><td>50%</td><td>${meter(0.5)}</td></tr>
-        <tr class="rl-new"><th scope="row">π now</th><td>${Math.round(p * 100)}%</td><td>${meter(p, true)}</td></tr>
+        <tr class="new"><th scope="row">π now</th><td>${Math.round(p * 100)}%</td><td>${meter(p, true)}</td></tr>
         <tr><th scope="row">ratio</th><td>${ratio.toFixed(1)}</td><td>π ÷ π_old</td></tr>
         <tr><th scope="row">objective</th><td>${objective.toFixed(1)}</td><td>min(ratio × 1, clipped ratio × 1)</td></tr>
-        <tr><th scope="row">push</th><td class="${step === 9 ? "" : "rl-pos"}">${step === 9 ? "none" : "↑ up"}</td><td>${step === 9 ? "past the dashed line at 60%" : "still below the dashed line at 60%"}</td></tr>
+        <tr><th scope="row">push</th><td class="${step === 9 ? "" : "pos"}">${step === 9 ? "none" : "↑ up"}</td><td>${step === 9 ? "past the dashed line at 60%" : "still below the dashed line at 60%"}</td></tr>
       </table></div>`;
     }
 
@@ -105,12 +105,12 @@
       ["Clip", "After more updates “2” reaches 65%. The ratio is past 1.2, so this token stops pushing. Clipping removes the push; it does not pull the probability back to 60%."],
     ];
 
-    root.innerHTML = `<div class="rl-bar">
+    root.innerHTML = `<div class="bar">
         <button type="button" data-go="play">Play</button>
         <button type="button" data-go="prev" aria-label="Previous step">←</button>
         ${steps.map((s, i) => `<button type="button" data-step="${i + 1}" aria-label="Step ${i + 1}: ${s[0]}">${i + 1}</button>`).join("")}
         <button type="button" data-go="next" aria-label="Next step">→</button>
-      </div><div class="rl-caption" aria-live="polite"></div><div class="rl-lanes"></div>`;
+      </div><div class="caption" aria-live="polite"></div><div class="lanes"></div>`;
     const play = root.querySelector('[data-go="play"]');
     let step = 1, timer = null;
 
@@ -120,10 +120,10 @@
         if (Number(b.dataset.step) === step) b.setAttribute("aria-current", "step");
         else b.removeAttribute("aria-current");
       });
-      root.querySelector(".rl-caption").innerHTML = `<strong>${step}. ${steps[step - 1][0]}</strong>${steps[step - 1][1]}`;
-      root.querySelector(".rl-lanes").innerHTML = step >= 7 ? shared(step) :
-        `<div class="rl-lane"><h4>PPO</h4><table class="rl-grid">${ppoLane(step)}</table></div>
-         <div class="rl-lane"><h4>GRPO</h4><table class="rl-grid">${grpoLane(step)}</table></div>`;
+      root.querySelector(".caption").innerHTML = `<strong>${step}. ${steps[step - 1][0]}</strong>${steps[step - 1][1]}`;
+      root.querySelector(".lanes").innerHTML = step >= 7 ? shared(step) :
+        `<div class="lane"><h3>PPO</h3><table class="grid">${ppoLane(step)}</table></div>
+         <div class="lane"><h3>GRPO</h3><table class="grid">${grpoLane(step)}</table></div>`;
     }
     function stop() {
       clearInterval(timer);
@@ -157,16 +157,16 @@
     const names = ["PPO", "GRPO", "DPO"];
     let rewards, critic, z, old, history, batches;
 
-    root.innerHTML = `<div class="rl-bar">
+    root.innerHTML = `<div class="bar">
         <button type="button" data-go="update">Update once</button>
         <button type="button" data-go="batch">New batch</button>
         <button type="button" data-go="reset">Reset</button>
         <label>Critic's guess <input type="range" min="0" max="1" step="0.1" value="0.5"> <output>0.5</output></label>
       </div>
-      <div class="rl-bar" style="margin-top:.6rem"><span>Rewards (click to change):</span>
+      <div class="bar" style="margin-block:.7rem"><span>Rewards (click to change):</span>
         ${answers.map((a, i) => `<button type="button" data-reward="${i}"></button>`).join("")}</div>
-      <svg class="rl-chart" viewBox="0 0 640 250" role="img" aria-label="Probability of the correct answer after each update"></svg>
-      <div class="rl-lane"><table class="rl-grid"></table></div>`;
+      <svg class="chart" viewBox="0 0 640 250" role="img" aria-label="Probability of the correct answer after each update"></svg>
+      <div class="lane"><table class="grid"></table></div>`;
 
     const advantages = () => [rewards.map((r) => r - critic), groupAdvantages(rewards)];
     const gradients = () => {
@@ -193,10 +193,10 @@
       root.querySelector("svg").innerHTML =
         [0, 0.5, 1].map((p) => `<line class="axis" x1="48" x2="570" y1="${y(p)}" y2="${y(p)}"/><text x="43" y="${y(p) + 4}" text-anchor="end">${p * 100}%</text>`).join("") +
         batches.map((b) => `<line class="guide" x1="${x(b)}" x2="${x(b)}" y1="20" y2="215"/>`).join("") +
-        `<text x="305" y="240" text-anchor="middle">updates (dashed line: new batch) · P(“2”)</text>` +
-        names.map((n, i) => `<polyline class="line rl-c${i + 1}" points="${history.map((h, k) => `${x(k)},${y(h[i])}`).join(" ")}"/>
-          <circle class="dot rl-c${i + 1}" cx="${last}" cy="${y(history.at(-1)[i])}" r="4"/>`).join("") +
-        ends.map((e) => `<text class="rl-t${e.i + 1}" x="${last + 9}" y="${e.y + 4}">${names[e.i]}</text>`).join("");
+        `<text x="305" y="240" text-anchor="middle">chance of “2” after each update (dashed: new batch)</text>` +
+        names.map((n, i) => `<polyline class="line c${i + 1}" points="${history.map((h, k) => `${x(k)},${y(h[i])}`).join(" ")}"/>
+          <circle class="mark c${i + 1}" cx="${last}" cy="${y(history.at(-1)[i])}" r="4"/>`).join("") +
+        ends.map((e) => `<text class="t${e.i + 1}" x="${last + 9}" y="${e.y + 4}">${names[e.i]}</text>`).join("");
 
       const [ppo, grpo] = advantages();
       const g = gradients();

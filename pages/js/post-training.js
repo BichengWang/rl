@@ -1,14 +1,14 @@
-// Figures for articles/post-training-questions.md.
+// Figures for post-training-questions.html.
 (() => {
   // ---- PPO's clipped objective ----
   function clipping(root) {
-    root.innerHTML = `<div class="rl-bar">
+    root.innerHTML = `<div class="bar">
         <button type="button" data-a="1">Good token (A = +1)</button>
         <button type="button" data-a="-1">Bad token (A = −1)</button>
         <label>Ratio <input type="range" min="0.4" max="1.6" step="0.05" value="1.4"> <output></output></label>
       </div>
-      <svg class="rl-chart" viewBox="0 0 640 240" role="img" aria-label="PPO objective against the probability ratio"></svg>
-      <div class="rl-caption" aria-live="polite" style="min-height:3em"></div>`;
+      <svg class="chart" viewBox="0 0 640 240" role="img" aria-label="PPO objective against the probability ratio"></svg>
+      <div class="caption short" aria-live="polite"></div>`;
     const input = root.querySelector("input");
     let A = 1;
     const objective = (r) => Math.min(r * A, Math.min(Math.max(r, 0.8), 1.2) * A);
@@ -25,10 +25,10 @@
         [0.8, 1, 1.2].map((v) => `<line class="${v === 1 ? "axis" : "guide"}" x1="${x(v)}" x2="${x(v)}" y1="20" y2="205"/><text x="${x(v)}" y="220" text-anchor="middle">${v}</text>`).join("") +
         `<text x="325" y="236" text-anchor="middle">ratio = new probability ÷ old probability</text>` +
         `<polyline class="guide" fill="none" points="${line((v) => v * A)}"/>` +
-        `<polyline class="line rl-c1" points="${line(objective)}"/>` +
-        `<circle class="dot rl-c2" cx="${x(r)}" cy="${y(objective(r))}" r="6"/>`;
+        `<polyline class="line c1" points="${line(objective)}"/>` +
+        `<circle class="mark c2" cx="${x(r)}" cy="${y(objective(r))}" r="6"/>`;
       const flat = A > 0 ? r >= 1.2 : r <= 0.8;
-      root.querySelector(".rl-caption").textContent =
+      root.querySelector(".caption").textContent =
         `Objective ${objective(r).toFixed(2).replace("-", "−")}. ` +
         (flat ? "Flat: this token has moved far enough, so it stops pushing."
           : A > 0 ? "Sloped: PPO keeps making this token more likely."
@@ -46,12 +46,12 @@
 
   // ---- How often a GRPO group carries a signal ----
   function groups(root) {
-    root.innerHTML = `<div class="rl-bar">
+    root.innerHTML = `<div class="bar">
         <label>Success rate <input type="range" name="p" min="1" max="99" value="10"> <output></output></label>
         <label>Group size <input type="range" name="g" min="2" max="32" value="8"> <output></output></label>
       </div>
-      <svg class="rl-chart" viewBox="0 0 640 220" role="img" aria-label="Share of groups with mixed rewards against success rate"></svg>
-      <div class="rl-caption" aria-live="polite" style="min-height:3em"></div>`;
+      <svg class="chart" viewBox="0 0 640 220" role="img" aria-label="Share of groups with mixed rewards against success rate"></svg>
+      <div class="caption short" aria-live="polite"></div>`;
     const [pInput, gInput] = root.querySelectorAll("input");
     const [pOut, gOut] = root.querySelectorAll("output");
     function draw() {
@@ -65,8 +65,8 @@
         [0, 0.5, 1].map((v) => `<line class="axis" x1="50" x2="600" y1="${y(v)}" y2="${y(v)}"/><text x="44" y="${y(v) + 4}" text-anchor="end">${v * 100}%</text>`).join("") +
         [0, 0.5, 1].map((v) => `<text x="${x(v)}" y="196" text-anchor="middle">${v * 100}%</text>`).join("") +
         `<text x="325" y="213" text-anchor="middle">success rate on the prompt</text>` +
-        `<polyline class="line rl-c1" points="${points}"/><circle class="dot rl-c2" cx="${x(p)}" cy="${y(mixed(p))}" r="6"/>`;
-      root.querySelector(".rl-caption").textContent =
+        `<polyline class="line c1" points="${points}"/><circle class="mark c2" cx="${x(p)}" cy="${y(mixed(p))}" r="6"/>`;
+      root.querySelector(".caption").textContent =
         `${(mixed(p) * 100).toFixed(1)}% of groups contain both right and wrong answers. The rest teach GRPO nothing.`;
     }
     pInput.addEventListener("input", draw);
