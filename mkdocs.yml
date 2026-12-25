@@ -1,4 +1,5 @@
 # The GitHub Pages site. docs/index.md includes README.md, so edit the README.
+# Articles live in docs/articles/ and are listed under nav.
 # Preview: uv run --group docs mkdocs serve
 site_name: RL learning
 site_description: A study path for reinforcement learning with small runnable Python implementations.
@@ -10,9 +11,15 @@ copyright: MIT License · Bicheng Wang
 watch:
   - README.md
 
+nav:
+  - Home: index.md
+  - Articles:
+      - Cliff walking: articles/cliff-walking.md
+
 theme:
   name: material
   features:
+    - navigation.sections
     - navigation.top
     - content.code.copy
   palette:
