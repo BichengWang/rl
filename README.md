@@ -31,6 +31,8 @@ What each lesson taught, with code and results you can reproduce.
 | Article | What you learn | Code |
 | --- | --- | --- |
 | [Cliff walking: why SARSA takes the long way round](https://bichengwang.github.io/rl/articles/cliff-walking/) | On-policy and off-policy learning, and what exploration costs | [cliff_walking.py](https://github.com/BichengWang/rl/blob/main/src/rl_learning/cliff_walking.py) |
+| [PPO, GRPO and DPO, one step at a time](https://bichengwang.github.io/rl/articles/ppo-grpo-dpo/) | How three ways to train a language model turn feedback into a weight update, with interactive figures | [policy_updates.py](https://github.com/BichengWang/rl/blob/main/src/rl_learning/policy_updates.py) |
+| [Twelve questions about LLM post-training](https://bichengwang.github.io/rl/articles/post-training-questions/) | Choosing a method, the maths behind it, and running it in practice | |
 
 ## Study path
 
