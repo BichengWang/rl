@@ -1,6 +1,6 @@
 # RL learning
 
-Learning reinforcement learning from scratch: a study path, and small Python implementations you can read in one sitting.
+Learning reinforcement learning from scratch: a study path, small Python implementations, and an article on what each one taught.
 
 [Website](https://bichengwang.github.io/rl/) · [Code](https://github.com/BichengWang/rl) · [MIT license](https://github.com/BichengWang/rl/blob/main/LICENSE)
 
@@ -24,30 +24,15 @@ $$
 
 Many RL methods either estimate values like this one, improve a policy directly, or do both.
 
-## Lessons
+## Articles
 
-| Lesson | What it shows | Code |
+What each lesson taught, with code and results you can reproduce.
+
+| Article | What you learn | Code |
 | --- | --- | --- |
-| Cliff walking | Q-learning against SARSA: off-policy and on-policy learning | [cliff_walking.py](https://github.com/BichengWang/rl/blob/main/src/rl_learning/cliff_walking.py) |
-
-### Cliff walking
-
-The agent crosses a grid beside a cliff. Each step costs 1, and falling costs 100. The two algorithms differ only in the value they learn from:
-
-- **Q-learning** uses the best next action, $r + \gamma \max_{a'} Q(s', a')$. It learns the shortest path, right along the edge.
-- **SARSA** uses the action it will really take, $r + \gamma Q(s', a')$. It knows it sometimes explores at random, so it learns to keep away from the edge.
-
-```text
-q-learning (13 steps)        sarsa (17 steps)
-. . . . . . . . . . . .      > > > > > > > > > > v .
-. . . . . . . . . . . .      ^ . . . . . . . . . > v
-> > > > > > > > > > > v      ^ . . . . . . . . . . v
-^ C C C C C C C C C C G      ^ C C C C C C C C C C G
-```
-
-Q-learning finds the better path but falls more often while exploring. Averaged over 100 seeds, it earns about -51 per episode late in training, and SARSA about -27. SARSA is noisier at this large step size (0.5): on 20 of those seeds its final greedy policy did not reach the goal.
-
-Things to try: lower `alpha`, set `epsilon` to 0, or shrink `epsilon` over time. What happens to the two paths?
+| [Cliff walking: why SARSA takes the long way round](https://bichengwang.github.io/rl/articles/cliff-walking/) | On-policy and off-policy learning, and what exploration costs | [cliff_walking.py](https://github.com/BichengWang/rl/blob/main/src/rl_learning/cliff_walking.py) |
+| [PPO, GRPO and DPO, one step at a time](https://bichengwang.github.io/rl/articles/ppo-grpo-dpo/) | How three ways to train a language model turn feedback into a weight update, with interactive figures | [policy_updates.py](https://github.com/BichengWang/rl/blob/main/src/rl_learning/policy_updates.py) |
+| [Twelve questions about LLM post-training](https://bichengwang.github.io/rl/articles/post-training-questions/) | Choosing a method, the maths behind it, and running it in practice | |
 
 ## Study path
 
@@ -55,7 +40,7 @@ Things to try: lower `alpha`, set `epsilon` to 0, or shrink `epsilon` over time.
 | --- | --- | --- | --- |
 | 1 | Bandits and exploration | Sutton & Barto, ch. 2 | An epsilon-greedy and a UCB bandit |
 | 2 | MDPs and dynamic programming | Sutton & Barto, ch. 3–4 | Value iteration on a grid |
-| 3 | Monte Carlo and temporal difference | Sutton & Barto, ch. 5–6 | Cliff walking (above) |
+| 3 | Monte Carlo and temporal difference | Sutton & Barto, ch. 5–6 | [Cliff walking](https://bichengwang.github.io/rl/articles/cliff-walking/) |
 | 4 | Deep Q-learning | [DQN](https://arxiv.org/abs/1312.5602) | DQN on CartPole |
 | 5 | Policy gradients | Sutton & Barto, ch. 13; [GAE](https://arxiv.org/abs/1506.02438) | REINFORCE, then actor-critic |
 | 6 | Stable policy updates | [TRPO](https://arxiv.org/abs/1502.05477), [PPO](https://arxiv.org/abs/1707.06347) | PPO on CartPole |
@@ -88,7 +73,7 @@ uv run ruff check .
 uv run --group docs mkdocs serve   # preview the website
 ```
 
-The website is built from this README and deployed from `main`.
+The website is deployed from `main`. This README is its home page, and each article is a Markdown file in `docs/articles/`. To publish one, add the file, then link it under `nav` in `mkdocs.yml` and in the Articles table above.
 
 ## License
 

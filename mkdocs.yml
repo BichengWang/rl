@@ -1,4 +1,5 @@
 # The GitHub Pages site. docs/index.md includes README.md, so edit the README.
+# Articles live in docs/articles/ and are listed under nav.
 # Preview: uv run --group docs mkdocs serve
 site_name: RL learning
 site_description: A study path for reinforcement learning with small runnable Python implementations.
@@ -10,9 +11,17 @@ copyright: MIT License · Bicheng Wang
 watch:
   - README.md
 
+nav:
+  - Home: index.md
+  - Articles:
+      - Cliff walking: articles/cliff-walking.md
+      - PPO, GRPO and DPO: articles/ppo-grpo-dpo.md
+      - Post-training questions: articles/post-training-questions.md
+
 theme:
   name: material
   features:
+    - navigation.sections
     - navigation.top
     - content.code.copy
   palette:
@@ -30,15 +39,23 @@ theme:
         name: Light mode
 
 markdown_extensions:
+  - attr_list
   - tables
   - toc:
       permalink: true
   - pymdownx.arithmatex:
       generic: true
   - pymdownx.highlight
-  - pymdownx.superfences
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
   - pymdownx.snippets:
       check_paths: true
+
+extra_css:
+  - assets/widgets.css
 
 extra_javascript:
   - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
