@@ -82,7 +82,7 @@
       paths = agents.map((a) => { a.skipTo(episode); return a.episode(); });
       elapsed = 0;
       who.innerHTML = `<span>Attempt ${episode}</span>` +
-        [["coral", "Q-learning"], ["blue", "SARSA"]].map(([colour, name], i) =>
+        [["pink", "Q-learning"], ["blue", "SARSA"]].map(([colour, name], i) =>
           `<span><span class="dot ${colour}"></span>${name}: ${agents[i].falls} ${agents[i].falls === 1 ? "fall" : "falls"} so far</span>`).join("");
     }
     function reset() {

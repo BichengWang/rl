@@ -8,13 +8,14 @@
 <link rel="canonical" href="https://bichengwang.github.io/rl/">
 <meta property="og:title" content="RL learning">
 <meta property="og:description" content="Learn reinforcement learning by watching it learn: live demos, articles and a study path.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Cpath fill='%23bbd39c' d='M0 0h4v4H0z'/%3E%3Cpath fill='%231c3a34' d='M1 3h2v1H1z'/%3E%3Cpath fill='%23f5c52c' d='M3 3h1v1H3z'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230064e0'/%3E%3Cpath d='M7 23V11h18v12' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&amp;family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,750&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header class="top"><div class="wrap">
   <a class="brand" href="index.html">RL learning</a>
   <nav aria-label="Main">
@@ -24,35 +25,36 @@
     <a href="https://github.com/BichengWang/rl">GitHub</a>
   </nav>
 </div></header>
-<main>
+<main id="main">
 <section class="hero"><div class="wrap">
   <h1>Learn reinforcement learning by watching it learn</h1>
   <p class="lead">Two agents are learning to cross this field without falling off the cliff. Nobody tells them the way. They only get a score.</p>
+  <div class="actions"><a class="button main" href="cliff-walking.html">See why they differ</a><a class="button" href="#path">Follow the study path</a></div>
   <div class="map" data-cliff-map></div>
 </div></section>
 
 <section class="band"><div class="wrap">
-  <a class="story" href="cliff-walking.html">
-    <div><h3>Why SARSA takes the long way round</h3>
-    <p>One agent hugs the edge and the other keeps its distance. A single term in the maths makes the difference.</p></div>
-    <svg viewBox="0 0 480 160" aria-hidden="true"><path fill="#c5dba9" d="M0 0h480v160H0z"/><path fill="#1c3a34" d="M40 120h400v40H40z"/><path fill="#f5c52c" d="M440 120h40v40h-40z"/><path d="M20 140V100H460V140" fill="none" stroke="#cf4024" stroke-width="7" stroke-linejoin="round"/><path d="M20 140V20H420V60H460V140" fill="none" stroke="#2262ae" stroke-width="7" stroke-linejoin="round"/></svg>
+  <div class="intro"><h2>Learn by changing things</h2><p>Every article has a live figure. Press the buttons and see what the maths does.</p></div>
+  <div class="tiles">
+  <a class="tile wide" href="ppo-grpo-dpo.html">
+    <div class="text"><h3>PPO, GRPO and DPO, one step at a time</h3><p>Follow one tiny question, 1+1, from the prompt to the change in the model. Then change the rewards and see what happens.</p><span class="more">Start the walkthrough</span></div>
+    <div class="art"><svg viewBox="0 0 480 160" aria-hidden="true"><path d="M0 150H480" stroke="#cbd4dd" stroke-width="2"/><g fill="none" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"><path stroke="#0064e0" d="M10 140L53 129L96 117L139 106L182 95H380"/><path stroke="#c9215f" d="M10 140L53 117L96 90H380"/><path stroke="#7440dd" d="M10 140L53 117L96 97L139 81L182 68L225 57L268 48L311 40L380 30"/></g><text x="392" y="104" style="fill:#0064e0">PPO</text><text x="392" y="86" style="fill:#c9215f">GRPO</text><text x="392" y="35" style="fill:#7440dd">DPO</text></svg></div>
   </a>
-  <a class="story" href="ppo-grpo-dpo.html">
-    <div><h3>PPO, GRPO and DPO, one step at a time</h3>
-    <p>Follow one tiny question, 1+1, from the prompt to the change in the model. Then change the rewards and see what happens.</p></div>
-    <svg viewBox="0 0 480 160" aria-hidden="true"><path d="M0 150H480" stroke="#c3cfbf" stroke-width="2"/><g fill="none" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"><path stroke="#2262ae" d="M10 140L53 129L96 117L139 106L182 95H380"/><path stroke="#cf4024" d="M10 140L53 117L96 90H380"/><path stroke="#7c3f9e" d="M10 140L53 117L96 97L139 81L182 68L225 57L268 48L311 40L380 30"/></g><text x="392" y="104" style="fill:#2262ae">PPO</text><text x="392" y="86" style="fill:#cf4024">GRPO</text><text x="392" y="35" style="fill:#7c3f9e">DPO</text></svg>
+  <a class="tile" href="cliff-walking.html">
+    <div class="art"><svg viewBox="0 0 480 160" aria-hidden="true"><path fill="#d6e4f5" d="M0 0h480v160H0z"/><path fill="#0b1a2a" d="M40 120h400v40H40z"/><path fill="#a9e8c4" d="M440 120h40v40h-40z"/><path d="M20 140V100H460V140" fill="none" stroke="#c9215f" stroke-width="7" stroke-linejoin="round"/><path d="M20 140V20H420V60H460V140" fill="none" stroke="#0064e0" stroke-width="7" stroke-linejoin="round"/></svg></div>
+    <div class="text"><h3>Why SARSA takes the long way round</h3><p>One agent hugs the edge and the other keeps its distance. A single term in the maths makes the difference.</p><span class="more">Watch them learn</span></div>
   </a>
-  <a class="story" href="post-training-questions.html">
-    <div><h3>Twelve questions about LLM post-training</h3>
-    <p>From “which method do I pick?” to “the reward went up and quality went down”. Each one starts with a short answer.</p></div>
-    <svg viewBox="0 0 480 160" aria-hidden="true"><path d="M0 150H480" stroke="#c3cfbf" stroke-width="2"/><path d="M280 10V150" stroke="#52665f" stroke-width="2" stroke-dasharray="6 6"/><path d="M10 140L280 45H470" fill="none" stroke="#2262ae" stroke-width="6" stroke-linejoin="round"/><path d="M280 45L380 10" stroke="#52665f" stroke-width="2" stroke-dasharray="6 6"/><circle cx="370" cy="45" r="10" fill="#fff" stroke="#cf4024" stroke-width="6"/></svg>
+  <a class="tile" href="post-training-questions.html">
+    <div class="art"><svg viewBox="0 0 480 160" aria-hidden="true"><path d="M0 150H480" stroke="#cbd4dd" stroke-width="2"/><path d="M280 10V150" stroke="#7b8a97" stroke-width="2" stroke-dasharray="6 6"/><path d="M10 140L280 45H470" fill="none" stroke="#0064e0" stroke-width="6" stroke-linejoin="round"/><path d="M280 45L380 10" stroke="#7b8a97" stroke-width="2" stroke-dasharray="6 6"/><circle cx="370" cy="45" r="10" fill="#fff" stroke="#c9215f" stroke-width="6"/></svg></div>
+    <div class="text"><h3>Twelve questions about LLM post-training</h3><p>From “which method do I pick?” to “the reward went up and quality went down”. Each one starts with a short answer.</p><span class="more">Pick a question</span></div>
   </a>
+  </div>
 </div></section>
 
-<section class="band green"><div class="wrap">
+<section class="band grey" id="path"><div class="wrap">
   <div class="intro"><h2>A path from bandits to language models</h2>
   <p>Read a little, then build the thing yourself. Chapters are from <a href="http://incompleteideas.net/book/the-book-2nd.html">Sutton and Barto</a>, which is free online.</p></div>
-  <ol class="trail-list">
+  <ol class="steps">
     <li><h3>Bandits</h3><p>Read chapter 2. Build an epsilon-greedy bandit and a UCB bandit.</p></li>
     <li><h3>Planning</h3><p>Read chapters 3 and 4. Build value iteration on a grid.</p></li>
     <li><h3>Learning by trial</h3><p>Read chapters 5 and 6. Build <a href="cliff-walking.html">cliff walking</a>.</p></li>
@@ -64,7 +66,7 @@
   </ol>
 </div></section>
 
-<section class="band"><div class="wrap split">
+<section class="band" id="resources"><div class="wrap split top-align">
   <div><h2>Courses and books</h2><ul class="links">
     <li><a href="https://davidstarsilver.wordpress.com/teaching/">David Silver’s RL course</a>, lectures that follow the book</li>
     <li><a href="https://spinningup.openai.com/en/latest/">Spinning Up in Deep RL</a>, from theory to code</li>
@@ -78,18 +80,29 @@
     <li><a href="https://huggingface.co/docs/trl/index">TRL</a>, for language models</li></ul></div>
 </div></section>
 
-<section class="band dark"><div class="wrap split">
+<section class="band"><div class="wrap"><div class="panel split">
   <div><h2>Run it on your computer</h2></div>
   <div><p>You need <a href="https://docs.astral.sh/uv/">uv</a>. The lessons use only the Python standard library.</p>
 <pre><code>git clone https://github.com/BichengWang/rl.git
 cd rl
 uv run python -m rl_learning.cliff_walking
 uv run python -m rl_learning.policy_updates</code></pre></div>
-</div></section>
+</div></div></section>
 </main>
 <footer class="foot"><div class="wrap">
-  <p>By Bicheng Wang, under the <a href="https://github.com/BichengWang/rl/blob/main/LICENSE">MIT license</a></p>
-  <p><a href="https://github.com/BichengWang/rl">Code on GitHub</a></p>
+  <div class="cols">
+    <div><h2>Articles</h2><ul>
+      <li><a href="cliff-walking.html">Why SARSA takes the long way round</a></li>
+      <li><a href="ppo-grpo-dpo.html">PPO, GRPO and DPO, one step at a time</a></li>
+      <li><a href="post-training-questions.html">Twelve questions about LLM post-training</a></li></ul></div>
+    <div><h2>Learn</h2><ul>
+      <li><a href="index.html#path">Study path</a></li>
+      <li><a href="index.html#resources">Courses, books and tools</a></li></ul></div>
+    <div><h2>Code</h2><ul>
+      <li><a href="https://github.com/BichengWang/rl">GitHub repository</a></li>
+      <li><a href="https://github.com/BichengWang/rl/blob/main/LICENSE">MIT license</a></li></ul></div>
+  </div>
+  <p class="legal">By Bicheng Wang</p>
 </div></footer>
 <script src="js/cliff-walking.js"></script>
 </body>
