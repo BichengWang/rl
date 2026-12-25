@@ -30,9 +30,9 @@ What each lesson taught, with code and results you can reproduce.
 
 | Article | What you learn | Code |
 | --- | --- | --- |
-| [Cliff walking: why SARSA takes the long way round](https://bichengwang.github.io/rl/articles/cliff-walking/) | On-policy and off-policy learning, and what exploration costs | [cliff_walking.py](https://github.com/BichengWang/rl/blob/main/src/rl_learning/cliff_walking.py) |
-| [PPO, GRPO and DPO, one step at a time](https://bichengwang.github.io/rl/articles/ppo-grpo-dpo/) | How three ways to train a language model turn feedback into a weight update, with interactive figures | [policy_updates.py](https://github.com/BichengWang/rl/blob/main/src/rl_learning/policy_updates.py) |
-| [Twelve questions about LLM post-training](https://bichengwang.github.io/rl/articles/post-training-questions/) | Choosing a method, the maths behind it, and running it in practice | |
+| [Why SARSA takes the long way round](https://bichengwang.github.io/rl/cliff-walking.html) | On-policy and off-policy learning, and what exploration costs | [cliff_walking.py](https://github.com/BichengWang/rl/blob/main/src/rl_learning/cliff_walking.py) |
+| [PPO, GRPO and DPO, one step at a time](https://bichengwang.github.io/rl/ppo-grpo-dpo.html) | How three ways to train a language model turn feedback into a weight update, with interactive figures | [policy_updates.py](https://github.com/BichengWang/rl/blob/main/src/rl_learning/policy_updates.py) |
+| [Twelve questions about LLM post-training](https://bichengwang.github.io/rl/post-training-questions.html) | Choosing a method, the maths behind it, and running it in practice | |
 
 ## Study path
 
@@ -40,7 +40,7 @@ What each lesson taught, with code and results you can reproduce.
 | --- | --- | --- | --- |
 | 1 | Bandits and exploration | Sutton & Barto, ch. 2 | An epsilon-greedy and a UCB bandit |
 | 2 | MDPs and dynamic programming | Sutton & Barto, ch. 3–4 | Value iteration on a grid |
-| 3 | Monte Carlo and temporal difference | Sutton & Barto, ch. 5–6 | [Cliff walking](https://bichengwang.github.io/rl/articles/cliff-walking/) |
+| 3 | Monte Carlo and temporal difference | Sutton & Barto, ch. 5–6 | [Cliff walking](https://bichengwang.github.io/rl/cliff-walking.html) |
 | 4 | Deep Q-learning | [DQN](https://arxiv.org/abs/1312.5602) | DQN on CartPole |
 | 5 | Policy gradients | Sutton & Barto, ch. 13; [GAE](https://arxiv.org/abs/1506.02438) | REINFORCE, then actor-critic |
 | 6 | Stable policy updates | [TRPO](https://arxiv.org/abs/1502.05477), [PPO](https://arxiv.org/abs/1707.06347) | PPO on CartPole |
@@ -70,10 +70,10 @@ What each lesson taught, with code and results you can reproduce.
 ```bash
 uv run pytest
 uv run ruff check .
-uv run --group docs mkdocs serve   # preview the website
+python3 -m http.server -d pages   # preview the website at http://localhost:8000
 ```
 
-The website is deployed from `main`. This README is its home page, and each article is a Markdown file in `docs/articles/`. To publish one, add the file, then link it under `nav` in `mkdocs.yml` and in the Articles table above.
+The website is deployed from `main`. It is plain HTML, CSS and JavaScript in `pages/`, with no build step. To add an article, copy an existing page, then link it from `pages/index.html` and the Articles table above.
 
 ## License
 

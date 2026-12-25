@@ -1,13 +1,12 @@
 name: pages
 
-# Builds the site and deploys main to GitHub Pages. Auto Merge pushes with
+# Publishes the pages/ folder to GitHub Pages. Auto Merge pushes with
 # GITHUB_TOKEN, which starts no push workflows, so its completion also triggers
-# a deploy. Pull requests only build.
+# a deploy. tests/test_pages.py checks the pages on pull requests.
 
 on:
   push:
     branches: [main]
-  pull_request:
   workflow_run:
     workflows: [Auto Merge]
     types: [completed]
@@ -15,35 +14,25 @@ on:
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
 
 concurrency:
-  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: pages
+  cancel-in-progress: false
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
-        with:
-          python-version: "3.13"
-      - run: uv run --locked --only-group docs mkdocs build --strict
-      - uses: actions/upload-pages-artifact@v5
-        if: github.event_name != 'pull_request'
-        with:
-          path: site
-
   deploy:
-    if: github.event_name != 'pull_request'
-    needs: build
     runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: pages
       - id: deployment
         uses: actions/deploy-pages@v5
