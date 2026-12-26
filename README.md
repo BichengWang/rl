@@ -1,6 +1,6 @@
 # RL learning
 
-Learning reinforcement learning from scratch: a study path, small Python implementations, and an article on what each one taught.
+Learning reinforcement learning from scratch: a study path, small Python implementations, and an article on PPO, GRPO and DPO.
 
 [Website](https://bichengwang.github.io/rl/) · [Code](https://github.com/BichengWang/rl) · [MIT license](https://github.com/BichengWang/rl/blob/main/LICENSE)
 
@@ -24,15 +24,16 @@ $$
 
 Many RL methods either estimate values like this one, improve a policy directly, or do both.
 
-## Articles
+## Article
 
-What each lesson taught, with code and results you can reproduce.
+[PPO, GRPO and DPO](https://bichengwang.github.io/rl/): policies, reward, advantage, loss and a worked example, with two interactive figures.
 
-| Article | What you learn | Code |
-| --- | --- | --- |
-| [Why SARSA takes the long way round](https://bichengwang.github.io/rl/cliff-walking.html) | On-policy and off-policy learning, and what exploration costs | [cliff_walking.py](https://github.com/BichengWang/rl/blob/main/src/rl_learning/cliff_walking.py) |
-| [PPO, GRPO and DPO, one step at a time](https://bichengwang.github.io/rl/ppo-grpo-dpo.html) | How three ways to train a language model turn feedback into a weight update, with interactive figures | [policy_updates.py](https://github.com/BichengWang/rl/blob/main/src/rl_learning/policy_updates.py) |
-| [Twelve questions about LLM post-training](https://bichengwang.github.io/rl/post-training-questions.html) | Choosing a method, the maths behind it, and running it in practice | |
+## Lessons
+
+| Lesson | What you learn |
+| --- | --- |
+| [cliff_walking.py](https://github.com/BichengWang/rl/blob/main/src/rl_learning/cliff_walking.py) | On-policy and off-policy learning, and what exploration costs |
+| [policy_updates.py](https://github.com/BichengWang/rl/blob/main/src/rl_learning/policy_updates.py) | How PPO, GRPO and DPO turn feedback into a weight update |
 
 ## Study path
 
@@ -40,7 +41,7 @@ What each lesson taught, with code and results you can reproduce.
 | --- | --- | --- | --- |
 | 1 | Bandits and exploration | Sutton & Barto, ch. 2 | An epsilon-greedy and a UCB bandit |
 | 2 | MDPs and dynamic programming | Sutton & Barto, ch. 3–4 | Value iteration on a grid |
-| 3 | Monte Carlo and temporal difference | Sutton & Barto, ch. 5–6 | [Cliff walking](https://bichengwang.github.io/rl/cliff-walking.html) |
+| 3 | Monte Carlo and temporal difference | Sutton & Barto, ch. 5–6 | [Cliff walking](https://github.com/BichengWang/rl/blob/main/src/rl_learning/cliff_walking.py) |
 | 4 | Deep Q-learning | [DQN](https://arxiv.org/abs/1312.5602) | DQN on CartPole |
 | 5 | Policy gradients | Sutton & Barto, ch. 13; [GAE](https://arxiv.org/abs/1506.02438) | REINFORCE, then actor-critic |
 | 6 | Stable policy updates | [TRPO](https://arxiv.org/abs/1502.05477), [PPO](https://arxiv.org/abs/1707.06347) | PPO on CartPole |
@@ -73,7 +74,7 @@ uv run ruff check .
 python3 -m http.server -d pages   # preview the website at http://localhost:8000
 ```
 
-The website is deployed from `main`. It is plain HTML, CSS and JavaScript in `pages/`, with no build step. To add an article, copy an existing page, then link it from `pages/index.html` and the Articles table above.
+The website is deployed from `main`. It is plain HTML, CSS and JavaScript in `pages/`, with no build step.
 
 ## License
 

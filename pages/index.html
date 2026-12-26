@@ -3,107 +3,1305 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RL learning</title>
-<meta name="description" content="Learn reinforcement learning by watching it learn: live demos, articles and a study path.">
+<title>PPO, GRPO and DPO</title>
+<meta name="description" content="How PPO, GRPO and DPO turn feedback into a model weight update: policies, reward, advantage, loss and a worked example.">
 <link rel="canonical" href="https://bichengwang.github.io/rl/">
-<meta property="og:title" content="RL learning">
-<meta property="og:description" content="Learn reinforcement learning by watching it learn: live demos, articles and a study path.">
+<meta property="og:title" content="PPO, GRPO and DPO">
+<meta property="og:description" content="How PPO, GRPO and DPO turn feedback into a model weight update: policies, reward, advantage, loss and a worked example.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230064e0'/%3E%3Cpath d='M7 23V11h18v12' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;display=swap">
 <link rel="stylesheet" href="style.css">
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top"><div class="wrap">
   <a class="brand" href="index.html">RL learning</a>
-  <nav aria-label="Main">
-    <a href="cliff-walking.html">Cliff walking</a>
-    <a href="ppo-grpo-dpo.html">PPO, GRPO, DPO</a>
-    <a href="post-training-questions.html">Questions</a>
-    <a href="https://github.com/BichengWang/rl">GitHub</a>
-  </nav>
+  <nav aria-label="Main"><a href="https://github.com/BichengWang/rl">GitHub</a></nav>
 </div></header>
-<main id="main">
-<section class="hero"><div class="wrap">
-  <h1>Learn reinforcement learning by watching it learn</h1>
-  <p class="lead">Two agents are learning to cross this field without falling off the cliff. Nobody tells them the way. They only get a score.</p>
-  <div class="actions"><a class="button main" href="cliff-walking.html">See why they differ</a><a class="button" href="#path">Follow the study path</a></div>
-  <div class="map" data-cliff-map></div>
-</div></section>
+<main id="main" class="article">
+<h1>PPO, GRPO and DPO</h1>
+<p class="lead">All three update the same underlying language model through backpropagation, but differ in how they construct the learning signal and constrain policy changes.</p>
+<nav class="toc" aria-label="Contents"><ol>
+  <li><a href="#overview">Overall architecture</a></li>
+  <li><a href="#policies">Policies: π, π_old and π_ref</a></li>
+  <li><a href="#reward">Reward</a></li>
+  <li><a href="#td-error">TD error</a></li>
+  <li><a href="#advantage">Advantage</a></li>
+  <li><a href="#walkthrough">PPO and GRPO, step by step</a></li>
+  <li><a href="#update">From advantage to a weight update</a></li>
+  <li><a href="#gradient">Where does the gradient flow?</a></li>
+  <li><a href="#one-rollout">Worked example: one rollout of 1+1=2</a></li>
+  <li><a href="#comparison">Worked example: PPO vs GRPO vs DPO</a></li>
+  <li><a href="#choose">Which one, and when?</a></li>
+</ol></nav>
 
-<section class="band"><div class="wrap">
-  <div class="intro"><h2>Learn by changing things</h2><p>Every article has a live figure. Press the buttons and see what the maths does.</p></div>
-  <div class="tiles">
-  <a class="tile wide" href="ppo-grpo-dpo.html">
-    <div class="text"><h3>PPO, GRPO and DPO, one step at a time</h3><p>Follow one tiny question, 1+1, from the prompt to the change in the model. Then change the rewards and see what happens.</p><span class="more">Start the walkthrough</span></div>
-    <div class="art"><svg viewBox="0 0 480 160" aria-hidden="true"><path d="M0 150H480" stroke="#cbd4dd" stroke-width="2"/><g fill="none" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"><path stroke="#0064e0" d="M10 140L53 129L96 117L139 106L182 95H380"/><path stroke="#c9215f" d="M10 140L53 117L96 90H380"/><path stroke="#7440dd" d="M10 140L53 117L96 97L139 81L182 68L225 57L268 48L311 40L380 30"/></g><text x="392" y="104" style="fill:#0064e0">PPO</text><text x="392" y="86" style="fill:#c9215f">GRPO</text><text x="392" y="35" style="fill:#7440dd">DPO</text></svg></div>
-  </a>
-  <a class="tile" href="cliff-walking.html">
-    <div class="art"><svg viewBox="0 0 480 160" aria-hidden="true"><path fill="#d6e4f5" d="M0 0h480v160H0z"/><path fill="#0b1a2a" d="M40 120h400v40H40z"/><path fill="#a9e8c4" d="M440 120h40v40h-40z"/><path d="M20 140V100H460V140" fill="none" stroke="#c9215f" stroke-width="7" stroke-linejoin="round"/><path d="M20 140V20H420V60H460V140" fill="none" stroke="#0064e0" stroke-width="7" stroke-linejoin="round"/></svg></div>
-    <div class="text"><h3>Why SARSA takes the long way round</h3><p>One agent hugs the edge and the other keeps its distance. A single term in the maths makes the difference.</p><span class="more">Watch them learn</span></div>
-  </a>
-  <a class="tile" href="post-training-questions.html">
-    <div class="art"><svg viewBox="0 0 480 160" aria-hidden="true"><path d="M0 150H480" stroke="#cbd4dd" stroke-width="2"/><path d="M280 10V150" stroke="#7b8a97" stroke-width="2" stroke-dasharray="6 6"/><path d="M10 140L280 45H470" fill="none" stroke="#0064e0" stroke-width="6" stroke-linejoin="round"/><path d="M280 45L380 10" stroke="#7b8a97" stroke-width="2" stroke-dasharray="6 6"/><circle cx="370" cy="45" r="10" fill="#fff" stroke="#c9215f" stroke-width="6"/></svg></div>
-    <div class="text"><h3>Twelve questions about LLM post-training</h3><p>From “which method do I pick?” to “the reward went up and quality went down”. Each one starts with a short answer.</p><span class="more">Pick a question</span></div>
-  </a>
+<h2 id="overview">Overall architecture</h2>
+<pre class="mermaid">
+flowchart TD
+  A[Base SFT Model] --&gt; B[PPO]
+  A --&gt; C[GRPO]
+  A --&gt; D[DPO]
+  B --&gt; B1[Generate rollouts]
+  C --&gt; C1[Generate grouped rollouts]
+  D --&gt; D1[Preference dataset]
+  B1 --&gt; B2[Reward + Critic]
+  C1 --&gt; C2[Reward function]
+  D1 --&gt; D2[Chosen vs Rejected]
+  B2 --&gt; B3[GAE Advantage]
+  C2 --&gt; C3[Group Advantage]
+  D2 --&gt; D3[Preference log-ratio]
+  B3 --&gt; B4[Clipped policy loss]
+  C3 --&gt; C4[Clipped policy loss]
+  D3 --&gt; D4[DPO loss]
+  B4 --&gt; E[Backpropagation]
+  C4 --&gt; E
+  D4 --&gt; E
+  E --&gt; F[Update model weights]
+</pre>
+
+<h3>One GRPO training iteration</h3>
+<p>In <strong>GRPO (Group Relative Policy Optimization)</strong> for LLM post-training, one training iteration can be broken into <strong>7 steps</strong>.</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Step</th><th>Operation</th><th>Purpose</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td>Sample prompts</td><td>Select a training batch</td></tr>
+<tr><td>2</td><td>Generate rollouts</td><td>Generate \(G\) responses per prompt</td></tr>
+<tr><td>3</td><td>Compute rewards</td><td>Evaluate each response</td></tr>
+<tr><td>4</td><td>Compute advantages</td><td>Normalize rewards within each group</td></tr>
+<tr><td>5</td><td>Compute importance ratios</td><td>Compare current and rollout policies</td></tr>
+<tr><td>6</td><td>Compute loss</td><td>Apply clipping and KL regularization</td></tr>
+<tr><td>7</td><td>Backpropagate and update</td><td>Optimize policy parameters</td></tr>
+</tbody>
+</table></div>
+<p>Repeat until convergence or the training budget is exhausted (<a href="https://arxiv.org/abs/2402.03300">DeepSeekMath</a>).</p>
+
+<h3>Three core equations</h3>
+<p><strong>Step 4 — Advantage</strong></p>
+<div class="formula">\[A_i=\frac{r_i-\operatorname{mean}(r)}
+{\operatorname{std}(r)+\epsilon}\]</div>
+<p><strong>Step 5 — Importance ratio</strong></p>
+<div class="formula">\[\rho_{i,t}=\frac{\pi_\theta(a_{i,t}|s_{i,t})}
+{\pi_{\text{old}}(a_{i,t}|s_{i,t})}\]</div>
+<p><strong>Step 6 — Loss</strong></p>
+<div class="formula">\[L=-\mathbb E\left[
+\min(\rho A,\operatorname{clip}(\rho,1-\epsilon,1+\epsilon)A)
+-\beta D_{KL}
+\right]\]</div>
+
+<h3>How many actual training steps?</h3>
+<p>There is no fixed number. For example:</p>
+<ul>
+<li>Batch size = 128 prompts</li>
+<li>Group size = 8</li>
+<li>Rollouts per iteration = 1,024</li>
+<li>Training iterations = 1,000</li>
+<li>Total generated responses = <strong>1,024,000</strong></li>
+</ul>
+<p>One rollout iteration may contain multiple optimizer updates.</p>
+<p><strong>Interview takeaway:</strong> GRPO uses within-group reward comparisons to estimate advantages, eliminating the need for a separate critic.</p>
+<p><strong>JRPO (Joint-ratio Policy Optimization)</strong> is a separate multi-agent RL algorithm introduced in <a href="https://www.ifaamas.org/Proceedings/aamas2023/pdfs/p67.pdf#page=4">TiZero</a>.</p>
+
+<h2 id="policies">Policies: π, π_old and π_ref</h2>
+<p>In PPO / GRPO, <strong>π and π_old usually come from the same model at different training steps.</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Policy</th><th>How it's generated</th><th>Trainable?</th></tr>
+</thead>
+<tbody>
+<tr><td>\(\pi_{\text{old}}\)</td><td>Model snapshot before the current rollout</td><td>Frozen during updates</td></tr>
+<tr><td>\(\pi_\theta\)</td><td>Current model being optimized</td><td>Yes</td></tr>
+<tr><td>\(\pi_{\text{ref}}\)</td><td>Usually the initial SFT model</td><td>Frozen throughout RL</td></tr>
+</tbody>
+</table></div>
+
+<h3>Training workflow</h3>
+<pre class="mermaid">
+flowchart TD
+  A[SFT Model] --&gt; B[Current Policy πθ]
+  A --&gt; C[Frozen Reference πref]
+  B --&gt; D[Snapshot πold]
+  D --&gt; E[Generate Rollouts]
+  E --&gt; F["Compute Rewards &amp; Advantages"]
+  F --&gt; G[Compute Policy Loss]
+  B --&gt; G
+  C --&gt; G
+  D --&gt; G
+  G --&gt; H["Backprop &amp; Update πθ"]
+  H --&gt;|Next rollout batch| D
+</pre>
+
+<h3>How probabilities are generated</h3>
+<p>Suppose the prompt is 1 + 1 = and the sampled token is 2.</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Training step</th><th>π_old(2)</th><th>πθ(2)</th><th>Importance ratio</th></tr>
+</thead>
+<tbody>
+<tr><td>Before update</td><td>0.50</td><td>0.50</td><td>1.00</td></tr>
+<tr><td>Gradient update 1</td><td>0.50</td><td>0.55</td><td>1.10</td></tr>
+<tr><td>Gradient update 2</td><td>0.50</td><td>0.60</td><td>1.20</td></tr>
+<tr><td>Gradient update 3</td><td>0.50</td><td>0.65</td><td>1.30</td></tr>
+<tr><td>Next rollout batch</td><td>0.65</td><td>0.65</td><td>1.00</td></tr>
+</tbody>
+</table></div>
+<p>The importance ratio is:</p>
+<div class="formula">\[r_t(\theta)=
+\frac{\pi_\theta(y_t\mid x,y_{&lt;t})}
+{\pi_{\text{old}}(y_t\mid x,y_{&lt;t})}\]</div>
+<p><strong>Both policies evaluate the same sampled tokens.</strong> Only the old policy generates the original rollout.</p>
+
+<h3>PyTorch implementation</h3>
+<pre><code># Step 1: Rollout with current model
+with torch.no_grad():
+    responses = model.generate(prompts)
+    old_logps = get_log_probs(model, prompts, responses)
+    ref_logps = get_log_probs(ref_model, prompts, responses)
+
+    rewards = reward_fn(responses)
+    advantages = compute_advantages(rewards)
+
+# Step 2: Multiple optimization epochs
+for epoch in range(4):
+    logps = get_log_probs(model, prompts, responses)
+
+    ratio = torch.exp(logps - old_logps)
+
+    loss = -torch.minimum(
+        ratio * advantages,
+        ratio.clamp(0.8, 1.2) * advantages
+    ).mean()
+
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()</code></pre>
+<p>Simplified PPO/GRPO policy loss, omitting KL and token masking.</p>
+
+<h3>Three important interview questions</h3>
+<p><strong>Q1. If π = π_old initially, ratio = 1, why is there still a gradient?</strong></p>
+<p>Because the denominator is detached.</p>
+<div class="formula">\[\nabla_\theta r_t
+= r_t \nabla_\theta\log\pi_\theta\]</div>
+<p>When \(r_t=1\), the gradient can still be nonzero.</p>
+<p><strong>Q2. Do we need to maintain three full models in GPU memory?</strong></p>
+<p>No. You can cache old_logps and ref_logps. Only the current policy requires gradients.</p>
+<p><strong>Q3. Why do we need both π_old and π_ref?</strong></p>
+<ul>
+<li><strong>π_old</strong> controls how far each optimization update moves.</li>
+<li><strong>π_ref</strong> controls cumulative drift from the original SFT model.</li>
+</ul>
+<p><strong>Remember: π_old is the short-term anchor. π_ref is the long-term anchor.</strong></p>
+
+<h3>Where are π, π_old and π_ref?</h3>
+<div class="scroll"><table>
+<thead>
+<tr><th>Model</th><th>PPO</th><th>GRPO</th><th>DPO</th></tr>
+</thead>
+<tbody>
+<tr><td>\(\pi_\theta\) current policy</td><td>✅</td><td>✅</td><td>✅</td></tr>
+<tr><td>\(\pi_{\text{old}}\) rollout policy</td><td>✅</td><td>✅</td><td>—</td></tr>
+<tr><td>\(\pi_{\text{ref}}\) reference policy</td><td>Optional KL</td><td>Optional KL</td><td>✅ Standard DPO</td></tr>
+<tr><td>\(V_\phi\) critic</td><td>✅</td><td>—</td><td>—</td></tr>
+</tbody>
+</table></div>
+
+<h2 id="reward">Reward</h2>
+<p>In PPO / GRPO, <strong>the reward function evaluates how good the generated response is.</strong> It provides the learning signal for policy optimization.</p>
+
+<h3>How reward functions are created</h3>
+<div class="scroll"><table>
+<thead>
+<tr><th>Method</th><th>How reward is generated</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Rule-based (RLVR)</strong></td><td>Programmatically verify correctness</td><td>Math answer, unit tests</td></tr>
+<tr><td><strong>Reward Model (RLHF)</strong></td><td>Train a neural network on human preferences</td><td>Helpfulness, writing quality</td></tr>
+<tr><td><strong>LLM-as-a-Judge (RLAIF)</strong></td><td>Ask another LLM to evaluate responses</td><td>Reasoning quality, relevance</td></tr>
+<tr><td><strong>Environment Reward</strong></td><td>Observe actual execution outcomes</td><td>Agent completes a task</td></tr>
+<tr><td><strong>Process Reward Model (PRM)</strong></td><td>Evaluate intermediate reasoning steps</td><td>Step-by-step correctness</td></tr>
+</tbody>
+</table></div>
+
+<h3>Where reward fits into GRPO</h3>
+<pre class="mermaid">
+flowchart TD
+  A[Prompt] --&gt; B[π_old Rollout]
+  B --&gt; C[Response 1]
+  B --&gt; D[Response 2]
+  B --&gt; E[Response 3]
+  C --&gt; F[Reward Function]
+  D --&gt; F
+  E --&gt; F
+  F --&gt; G["Rewards 1.0, 0.5, 0.0"]
+  G --&gt; H[Group Normalization]
+  H --&gt; I[Advantages]
+  I --&gt; J[Policy Gradient Update πθ]
+</pre>
+<div class="formula">\[A_i=\frac{R_i-\operatorname{mean}(R)}
+{\operatorname{std}(R)+\epsilon}\]</div>
+
+<h3>Rule-based reward implementation</h3>
+<pre><code>def reward_fn(response, ground_truth):
+    reward = 0.0
+
+    if extract_answer(response) == ground_truth:
+        reward += 0.8
+
+    if valid_format(response):
+        reward += 0.2
+
+    return reward</code></pre>
+<p>No additional model training is required.</p>
+
+<h3>How a neural reward model is trained</h3>
+<p>First, collect preference data.</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Prompt</th><th>Chosen response</th><th>Rejected response</th></tr>
+</thead>
+<tbody>
+<tr><td>1 + 1 = ?</td><td>2</td><td>3</td></tr>
+<tr><td>Explain PPO</td><td>Accurate explanation</td><td>Incorrect explanation</td></tr>
+</tbody>
+</table></div>
+<p>Train a model that outputs a scalar score using the <strong>Bradley–Terry loss</strong>.</p>
+<div class="formula">\[\mathcal L_{RM}=
+-\mathbb E\left[
+\log\sigma\left(
+R_\phi(x,y^+)-R_\phi(x,y^-)
+\right)\right]\]</div>
+<pre><code>chosen_reward = reward_model(prompt, chosen)
+rejected_reward = reward_model(prompt, rejected)
+
+loss = -F.logsigmoid(
+    chosen_reward - rejected_reward
+).mean()
+
+loss.backward()
+optimizer.step()</code></pre>
+<p>After training, typically freeze the reward model during policy optimization.</p>
+
+<h3>For an Agent Memory RL project</h3>
+<p>I would start with a composite reward.</p>
+<div class="formula">\[R =
+0.5R_{\text{task}}
++0.3R_{\text{recall}}
++0.2R_{\text{precision}}
+-0.1C_{\text{token}}\]</div>
+<div class="scroll"><table>
+<thead>
+<tr><th>Signal</th><th>Source</th></tr>
+</thead>
+<tbody>
+<tr><td>Task success</td><td>Environment verification</td></tr>
+<tr><td>Memory recall</td><td>Ground-truth relevant memories</td></tr>
+<tr><td>Memory precision</td><td>Retrieved memory relevance</td></tr>
+<tr><td>Token cost</td><td>Normalized context consumption</td></tr>
+</tbody>
+</table></div>
+<p>These weights are illustrative experimental starting points.</p>
+
+<h3>Where Monte Carlo comes in</h3>
+<p>If intermediate decisions lack ground-truth labels, sample multiple continuations from each intermediate state.</p>
+<div class="formula">\[\hat Q(s_t,a_t)=
+\frac{1}{K}\sum_{k=1}^{K}R(\tau_k)\]</div>
+<p>For example, after a memory retrieval action, generate 10 continuations. If 8 successfully complete the task, the estimated action value is <strong>0.8</strong>.</p>
+<p>This can generate supervision for a process reward model.</p>
+
+<h3>Key distinction for interviews</h3>
+<ul>
+<li><strong>Reward function</strong> — How good was the outcome?</li>
+<li><strong>Critic</strong> — How good do we expect the future outcome to be?</li>
+<li><strong>Advantage</strong> — How much better was the outcome than expected?</li>
+<li><strong>Policy</strong> — Which action should we take?</li>
+</ul>
+
+<h2 id="td-error">TD error</h2>
+<p><strong>TD Error (Temporal Difference Error)</strong> measures how much better or worse the latest outcome is compared to the critic's previous prediction.</p>
+<div class="formula">\[\boxed{\delta_t=
+\underbrace{r_t+\gamma V(s_{t+1})}_{\text{Updated estimate}}
+-\underbrace{V(s_t)}_{\text{Previous estimate}}}\]</div>
+<div class="scroll"><table>
+<thead>
+<tr><th>Variable</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td>\(r_t\)</td><td>Immediate reward</td></tr>
+<tr><td>\(\gamma\)</td><td>Future reward discount factor</td></tr>
+<tr><td>\(V(s_t)\)</td><td>Expected future return before action</td></tr>
+<tr><td>\(V(s_{t+1})\)</td><td>Expected future return after action</td></tr>
+</tbody>
+</table></div>
+
+<h3>Example in LLM reasoning</h3>
+<p>Prompt: What is 2 + 3?</p>
+<p>Assume \(\gamma=1\).</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Generated token</th><th>V(before)</th><th>V(after)</th><th>Reward</th><th>TD Error</th></tr>
+</thead>
+<tbody>
+<tr><td>Let's</td><td>0.3</td><td>0.4</td><td>0</td><td>+0.1</td></tr>
+<tr><td>calculate</td><td>0.4</td><td>0.5</td><td>0</td><td>+0.1</td></tr>
+<tr><td>2+3</td><td>0.5</td><td>0.9</td><td>0</td><td>+0.4</td></tr>
+<tr><td>=5 (terminal)</td><td>0.9</td><td>0</td><td>1</td><td>+0.1</td></tr>
+</tbody>
+</table></div>
+<p>Even without intermediate rewards, the critic can provide <strong>dense feedback</strong> by estimating changes in expected future returns.</p>
+
+<h3>TD Error vs Advantage</h3>
+<ul>
+<li><strong>TD Error</strong> — one-step prediction error.</li>
+<li><strong>GAE Advantage</strong> — discounted accumulation of future TD errors.</li>
+</ul>
+<div class="formula">\[A_t^{GAE}=\delta_t+\gamma\lambda\delta_{t+1}
++(\gamma\lambda)^2\delta_{t+2}+\cdots\]</div>
+<div class="scroll"><table>
+<thead>
+<tr><th>\(\lambda\)</th><th>Behavior</th></tr>
+</thead>
+<tbody>
+<tr><td>0</td><td>One-step TD, typically lower variance, higher bias</td></tr>
+<tr><td>0.95</td><td>Common bias–variance trade-off</td></tr>
+<tr><td>1</td><td>Monte Carlo return minus baseline for complete episodes</td></tr>
+</tbody>
+</table></div>
+<p><strong>Intuition:</strong> TD error measures how much one action changes your expectations. GAE also accounts for what happens afterward.</p>
+
+<h2 id="advantage">Advantage</h2>
+<p><strong>Advantage (Adv) measures how much better an action performs than the baseline expectation.</strong></p>
+<div class="formula">\[\boxed{A(s_t,a_t)=Q(s_t,a_t)-V(s_t)}\]</div>
+<p>Different RL algorithms estimate this differently.</p>
+
+<h3>PPO — Generalized Advantage Estimation (GAE)</h3>
+<p>PPO commonly uses a critic to predict the expected future reward at each token.</p>
+<p><strong>Step 1. Calculate TD error</strong></p>
+<div class="formula">\[\delta_t=r_t+\gamma V(s_{t+1})-V(s_t)\]</div>
+<p><strong>Step 2. Accumulate TD errors backward</strong></p>
+<div class="formula">\[\boxed{A_t=\delta_t+\gamma\lambda A_{t+1}}\]</div>
+<p>Example with \(\gamma=1,\lambda=0.95\) and terminal value zero.</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Token</th><th>Reward</th><th>Critic V</th><th>TD error</th><th>Advantage</th></tr>
+</thead>
+<tbody>
+<tr><td>Token 1</td><td>0</td><td>0.3</td><td>0.2</td><td>0.661</td></tr>
+<tr><td>Token 2</td><td>0</td><td>0.5</td><td>0.2</td><td>0.485</td></tr>
+<tr><td>Token 3</td><td>1</td><td>0.7</td><td>0.3</td><td>0.300</td></tr>
+</tbody>
+</table></div>
+<pre><code>rewards = [0, 0, 1]
+values = [0.3, 0.5, 0.7, 0]
+
+gamma, lam = 1.0, 0.95
+adv = [0.0] * len(rewards)
+gae = 0
+
+for t in reversed(range(len(rewards))):
+    delta = rewards[t] + gamma * values[t+1] - values[t]
+    gae = delta + gamma * lam * gae
+    adv[t] = gae</code></pre>
+<h4>Calculate Advantage using GAE</h4>
+<pre><code>import torch
+
+def compute_gae(rewards, values, gamma=1.0, lam=0.95):
+    advantages = torch.zeros_like(rewards)
+    gae = 0.0
+
+    # Backward accumulation
+    for t in reversed(range(len(rewards))):
+        # Step 1: TD error
+        delta = rewards[t] + gamma * values[t+1] - values[t]
+
+        # Step 2: Accumulate future TD errors
+        gae = delta + gamma * lam * gae
+
+        advantages[t] = gae
+
+    return advantages
+
+
+# Four generated tokens, only final reward
+rewards = torch.tensor([0., 0., 0., 1.])
+
+# Critic predictions + terminal value
+values = torch.tensor([0.3, 0.4, 0.5, 0.9, 0.0])
+
+adv = compute_gae(rewards, values)
+
+print(adv)
+# tensor([0.6417, 0.5703, 0.4950, 0.1000])</code></pre>
+<h4>Step-by-step calculation</h4>
+<p>Calculate <strong>from right to left</strong>.</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Token</th><th>TD Error</th><th>Advantage calculation</th><th>Advantage</th></tr>
+</thead>
+<tbody>
+<tr><td>4</td><td>0.1</td><td>0.1 + 0.95 × 0</td><td>0.1000</td></tr>
+<tr><td>3</td><td>0.4</td><td>0.4 + 0.95 × 0.1</td><td>0.4950</td></tr>
+<tr><td>2</td><td>0.1</td><td>0.1 + 0.95 × 0.495</td><td>0.5703</td></tr>
+<tr><td>1</td><td>0.1</td><td>0.1 + 0.95 × 0.57025</td><td>0.6417</td></tr>
+</tbody>
+</table></div>
+
+<h3>GRPO — Group Relative Advantage</h3>
+<p>Generate multiple responses for the same prompt using \(\pi_{\text{old}}\).</p>
+<div class="formula">\[\boxed{A_i=\frac{R_i-\operatorname{mean}(R)}
+{\operatorname{std}(R)+\epsilon}}\]</div>
+<p>Example using population standard deviation.</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Response</th><th>Reward</th><th>Advantage</th></tr>
+</thead>
+<tbody>
+<tr><td>Response 1</td><td>1.0</td><td>+1.225</td></tr>
+<tr><td>Response 2</td><td>0.5</td><td>0</td></tr>
+<tr><td>Response 3</td><td>0.0</td><td>−1.225</td></tr>
+</tbody>
+</table></div>
+<p>Mean = 0.5, Std = 0.408.</p>
+<pre><code>import torch
+
+rewards = torch.tensor([1.0, 0.5, 0.0])
+
+adv = (rewards - rewards.mean()) / (
+    rewards.std(unbiased=False) + 1e-8
+)
+
+# tensor([1.2247, 0.0000, -1.2247])</code></pre>
+<p>Every generated token within the same response typically shares the same advantage under outcome-based GRPO.</p>
+<h4>Calculate Advantage without Critic</h4>
+<pre><code>import torch
+
+def compute_grpo_advantage(rewards):
+    # Shape: [batch_size, group_size]
+    mean = rewards.mean(dim=1, keepdim=True)
+    std = rewards.std(dim=1, keepdim=True, unbiased=False)
+
+    return (rewards - mean) / (std + 1e-8)
+
+
+# Two prompts, four rollouts each
+rewards = torch.tensor([
+    [1., 0., 1., 0.],
+    [1., 1., 1., 0.],
+])
+
+adv = compute_grpo_advantage(rewards)
+
+print(adv)</code></pre>
+<p>Output:</p>
+<pre><code>tensor([
+    [ 1.0000, -1.0000,  1.0000, -1.0000],
+    [ 0.5774,  0.5774,  0.5774, -1.7321]
+])</code></pre>
+<p>Broadcast response-level advantages to tokens.</p>
+<pre><code># Assume each response contains 100 generated tokens
+token_adv = adv.unsqueeze(-1).expand(-1, -1, 100)
+
+print(token_adv.shape)
+# [2, 4, 100]</code></pre>
+
+<h3>Core difference</h3>
+<div class="scroll"><table>
+<thead>
+<tr><th></th><th>PPO</th><th>GRPO</th></tr>
+</thead>
+<tbody>
+<tr><td>Input</td><td>Rewards + critic values</td><td>Group rewards</td></tr>
+<tr><td>Calculation</td><td>Backward TD accumulation</td><td>Group normalization</td></tr>
+<tr><td>Advantage</td><td>Per token</td><td>Per response</td></tr>
+<tr><td>Critic</td><td>Required for GAE</td><td>No</td></tr>
+<tr><td>Credit assignment</td><td>Finer-grained</td><td>Coarse under outcome rewards</td></tr>
+</tbody>
+</table></div>
+<p><strong>Interview takeaway:</strong> PPO estimates advantage across time. GRPO estimates advantage across sampled responses to the same prompt.</p>
+
+<h3>Algorithm comparison</h3>
+<div class="scroll"><table>
+<thead>
+<tr><th>Algorithm</th><th>Advantage calculation</th><th>Critic required</th><th>Granularity</th></tr>
+</thead>
+<tbody>
+<tr><td>REINFORCE</td><td>\(G_t\) (zero baseline)</td><td>No</td><td>Token or trajectory</td></tr>
+<tr><td>REINFORCE++</td><td>Normalized returns</td><td>No</td><td>Token</td></tr>
+<tr><td>PPO</td><td>GAE</td><td>Typically yes</td><td>Token</td></tr>
+<tr><td>GRPO</td><td>Group-normalized reward</td><td>No</td><td>Response</td></tr>
+<tr><td>GSPO</td><td>Group-normalized reward</td><td>No</td><td>Response</td></tr>
+</tbody>
+</table></div>
+
+<h3>How advantage affects training</h3>
+<div class="formula">\[L=-\mathbb E\left[
+\min\left(
+r_t A_t,\;
+\operatorname{clip}(r_t,1-\epsilon,1+\epsilon)A_t
+\right)
+\right]\]</div>
+<p>where \(r_t=\pi_\theta/\pi_{\text{old}}\) is the importance ratio.</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Advantage</th><th>Optimization direction</th></tr>
+</thead>
+<tbody>
+<tr><td>\(A&gt;0\)</td><td>Increase sampled token probability</td></tr>
+<tr><td>\(A&lt;0\)</td><td>Decrease sampled token probability</td></tr>
+<tr><td>\(A=0\)</td><td>No direct policy gradient contribution</td></tr>
+</tbody>
+</table></div>
+
+<h3>The fundamental difference to remember</h3>
+<ul>
+<li><strong>PPO:</strong> Compare against the critic's prediction.</li>
+<li><strong>GRPO:</strong> Compare against sibling responses.</li>
+<li><strong>GSPO:</strong> Similar advantage to GRPO, but uses sequence-level importance ratios.</li>
+</ul>
+<p>This is also where <strong>credit assignment</strong> differs. Standard outcome-based GRPO gives every token the same advantage, even when only a few critical decisions determine the final success.</p>
+
+<h2 id="walkthrough">PPO and GRPO, step by step</h2>
+<p>The walkthrough splits the training loop into nine steps, so its numbers differ from the seven-step table above. The rest of the article uses these nine.</p>
+<p>Press <strong>Play</strong> to animate all nine training steps, or use the arrows to inspect each calculation. Try <strong>Next batch</strong> at the end to see how negative advantages change the update.</p>
+<div class="figure">
+<div id="advwalk">
+  <div class="viz-row">
+    <button class="btn btn-primary" type="button" id="awPlay">Play</button>
+    <button type="button" class="btn" id="awPrev" aria-label="Previous step" disabled>←</button>
+    <button type="button" class="btn" id="awNext" aria-label="Next step">→</button>
+    <span class="text-muted tabular-nums" id="awCounter">1 / 9</span>
   </div>
-</div></section>
+  <div class="awTitle" aria-live="polite"><strong id="awTitle">Sample answers to “2 + 3 = ?”</strong><span id="awNote">The frozen policy samples both sets. PPO shows one response from a batch.</span></div>
+  <div class="progress" role="progressbar" aria-label="Training step" aria-valuemin="1" aria-valuemax="9" aria-valuenow="1"><div class="progress-bar" style="width: 11.1111%;"></div></div>
+  <div class="awPair">
+    <section><h3><span class="awKey"></span>PPO <span class="text-muted" id="awPLabel">One sampled answer</span></h3><div id="awP"></div></section>
+    <section><h3><span class="awKey"></span>GRPO <span class="text-muted" id="awGLabel">Four sampled answers</span></h3><div id="awG"></div></section>
+  </div>
+  <div class="viz-row" id="awEnd" hidden><button class="btn" type="button" id="awBatch">Next batch</button><span class="text-muted" id="awHint">Three correct answers, first answer wrong</span></div>
+</div>
+</div>
+<p><strong>Focus on steps 4–6.</strong> This is where the algorithms fundamentally differ.</p>
+<ul>
+<li><strong>PPO</strong> propagates credit backward across tokens using a critic and GAE.</li>
+<li><strong>GRPO</strong> compares sibling responses and distributes each response's advantage across its tokens.</li>
+</ul>
+<p>Both then use importance ratios and clipping to update the policy.</p>
 
-<section class="band grey" id="path"><div class="wrap">
-  <div class="intro"><h2>A path from bandits to language models</h2>
-  <p>Read a little, then build the thing yourself. Chapters are from <a href="http://incompleteideas.net/book/the-book-2nd.html">Sutton and Barto</a>, which is free online.</p></div>
-  <ol class="steps">
-    <li><h3>Bandits</h3><p>Read chapter 2. Build an epsilon-greedy bandit and a UCB bandit.</p></li>
-    <li><h3>Planning</h3><p>Read chapters 3 and 4. Build value iteration on a grid.</p></li>
-    <li><h3>Learning by trial</h3><p>Read chapters 5 and 6. Build <a href="cliff-walking.html">cliff walking</a>.</p></li>
-    <li><h3>Deep Q-learning</h3><p>Read <a href="https://arxiv.org/abs/1312.5602">DQN</a>. Build it on CartPole.</p></li>
-    <li><h3>Policy gradients</h3><p>Read chapter 13 and <a href="https://arxiv.org/abs/1506.02438">GAE</a>. Build REINFORCE, then actor-critic.</p></li>
-    <li><h3>Stable updates</h3><p>Read <a href="https://arxiv.org/abs/1502.05477">TRPO</a> and <a href="https://arxiv.org/abs/1707.06347">PPO</a>. Build PPO on CartPole.</p></li>
-    <li><h3>Continuous control</h3><p>Read <a href="https://arxiv.org/abs/1801.01290">SAC</a>. Build it on Pendulum.</p></li>
-    <li><h3>Language models</h3><p>Read <a href="https://arxiv.org/abs/2203.02155">InstructGPT</a>, <a href="https://arxiv.org/abs/2305.18290">DPO</a> and <a href="https://arxiv.org/abs/2402.03300">GRPO</a>. Train a small model.</p></li>
-  </ol>
-</div></section>
+<h2 id="update">From advantage to a weight update</h2>
+<p>The last three steps are about <strong>how advantage becomes a model weight update</strong>. PPO and GRPO share essentially the same mechanism here.</p>
+<p>Assume the model generates 2 + 3 = 5, and token 5 has:</p>
+<ul>
+<li>Advantage \(A=+1\)</li>
+<li>Old probability \(\pi_{old}=0.50\)</li>
+<li>Clipping parameter \(\epsilon=0.2\)</li>
+</ul>
+<p>Click <strong>7 → 8 → 9</strong> to see what changes.</p>
+<div class="figure">
+<div id="clipwalk">
+  <div class="viz-row" role="group" aria-label="Training step">
+    <button class="btn" type="button" aria-pressed="false">7 · Start</button>
+    <button class="btn" type="button" aria-pressed="false">8 · Update</button>
+    <button class="btn" type="button" aria-pressed="true">9 · Clip</button>
+  </div>
+  <div id="clipdrawing"></div>
+  <div id="clipcaption" aria-live="polite">At 65%, this token’s clipped objective has zero slope.</div>
+</div>
+</div>
 
-<section class="band" id="resources"><div class="wrap split top-align">
-  <div><h2>Courses and books</h2><ul class="links">
-    <li><a href="https://davidstarsilver.wordpress.com/teaching/">David Silver’s RL course</a>, lectures that follow the book</li>
-    <li><a href="https://spinningup.openai.com/en/latest/">Spinning Up in Deep RL</a>, from theory to code</li>
-    <li><a href="https://rail.eecs.berkeley.edu/deeprlcourse/">CS 285 at UC Berkeley</a>, deep RL in full</li>
-    <li><a href="https://huggingface.co/learn/deep-rl-course/unit0/introduction">Hugging Face Deep RL Course</a>, hands-on</li>
-    <li><a href="https://rlhfbook.com/">RLHF Book</a>, training language models from feedback</li></ul></div>
-  <div><h2>Tools</h2><ul class="links">
-    <li><a href="https://gymnasium.farama.org/">Gymnasium</a>, standard environments</li>
-    <li><a href="https://github.com/vwxyzjn/cleanrl">CleanRL</a>, one file per algorithm, good to read</li>
-    <li><a href="https://stable-baselines3.readthedocs.io/en/master/">Stable-Baselines3</a>, tested and ready to use</li>
-    <li><a href="https://huggingface.co/docs/trl/index">TRL</a>, for language models</li></ul></div>
-</div></section>
+<h3>Step 7 — Calculate importance ratio</h3>
+<p>Before training, both models have identical weights.</p>
+<div class="formula">\[r=\frac{\pi_\theta}{\pi_{old}}=\frac{0.50}{0.50}=1\]</div>
+<pre><code>ratio = torch.exp(logp - old_logp.detach())</code></pre>
+<p>Although the ratio is 1, the gradient is nonzero because only logp is trainable.</p>
 
-<section class="band"><div class="wrap"><div class="panel split">
-  <div><h2>Run it on your computer</h2></div>
-  <div><p>You need <a href="https://docs.astral.sh/uv/">uv</a>. The lessons use only the Python standard library.</p>
-<pre><code>git clone https://github.com/BichengWang/rl.git
-cd rl
-uv run python -m rl_learning.cliff_walking
-uv run python -m rl_learning.policy_updates</code></pre></div>
-</div></div></section>
+<h3>Step 8 — Backpropagation</h3>
+<p>Since advantage is positive, we want to increase the probability of generating 5.</p>
+<pre><code>loss = -(ratio * advantage)
+
+optimizer.zero_grad()
+loss.backward()
+optimizer.step()</code></pre>
+<p>Suppose the probability increases from 0.50 to 0.55.</p>
+<div class="formula">\[r=\frac{0.55}{0.50}=1.1\]</div>
+<p>The old probability remains frozen.</p>
+
+<h3>Step 9 — Clipping</h3>
+<p>After another update, suppose probability reaches 0.65.</p>
+<div class="formula">\[r=\frac{0.65}{0.50}=1.3\]</div>
+<p>Now clipping takes effect.</p>
+<pre><code>surr1 = ratio * advantage                 # 1.3
+surr2 = ratio.clamp(0.8, 1.2) * advantage # 1.2
+
+loss = -torch.minimum(surr1, surr2)       # -1.2</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr><th>Current probability</th><th>Ratio</th><th>Objective</th><th>Gradient pressure</th></tr>
+</thead>
+<tbody>
+<tr><td>0.50</td><td>1.0</td><td>1.0</td><td>↑ Increase</td></tr>
+<tr><td>0.55</td><td>1.1</td><td>1.1</td><td>↑ Increase</td></tr>
+<tr><td>0.60</td><td>1.2</td><td>1.2</td><td>Clip boundary</td></tr>
+<tr><td>0.65</td><td>1.3</td><td>1.2</td><td>Stop</td></tr>
+<tr><td>0.80</td><td>1.6</td><td>1.2</td><td>Stop</td></tr>
+</tbody>
+</table></div>
+<p><strong>Clipping removes the incentive for further increases from this token.</strong> It does not physically restrict the probability to 0.60.</p>
+<p>In practice, clipping is evaluated during every optimization step.</p>
+
+<h3>How Advantage enters the loss</h3>
+<p>Both algorithms can use the following simplified clipped policy loss.</p>
+<pre><code>def policy_loss(log_probs, old_log_probs, adv, eps=0.2):
+    ratio = torch.exp(log_probs - old_log_probs.detach())
+
+    adv = adv.detach()
+
+    loss1 = ratio * adv
+    loss2 = ratio.clamp(1 - eps, 1 + eps) * adv
+
+    return -torch.minimum(loss1, loss2).mean()</code></pre>
+
+<h3>The essence</h3>
+<ul>
+<li><strong>Advantage</strong> determines which direction to optimize.</li>
+<li><strong>Importance ratio</strong> measures how much the policy has changed.</li>
+<li><strong>Clipping</strong> limits the incentive to change too far.</li>
+<li><strong>Backpropagation</strong> calculates gradients.</li>
+<li><strong>Optimizer</strong> changes model weights.</li>
+</ul>
+
+<h2 id="gradient">Where does the gradient flow?</h2>
+<p>In <strong>GRPO, backpropagation happens through the current policy's token-level log probabilities</strong>, primarily through the importance ratio and KL penalty.</p>
+<div class="formula">\[L=-\mathbb E\left[
+\min\left(
+\underbrace{\rho_{i,t}}_{\text{Gradient}} A_i,
+\operatorname{clip}(\rho_{i,t},1-\epsilon,1+\epsilon)A_i
+\right)
+-\beta\underbrace{D_{KL}}_{\text{Gradient}}
+\right]\]</div>
+<p>Where</p>
+<div class="formula">\[\rho_{i,t}=
+\frac{\color{green}{\pi_\theta(a_t|s_t)}}
+{\pi_{\text{old}}(a_t|s_t)}\]</div>
+<div class="scroll"><table>
+<thead>
+<tr><th>Component</th><th>Backpropagation?</th></tr>
+</thead>
+<tbody>
+<tr><td>Reward \(R_i\)</td><td>❌</td></tr>
+<tr><td>Advantage \(A_i\)</td><td>❌</td></tr>
+<tr><td>Old policy \(\pi_{\text{old}}\)</td><td>❌</td></tr>
+<tr><td>Reference policy \(\pi_{\text{ref}}\)</td><td>❌</td></tr>
+<tr><td>Current policy \(\pi_\theta\)</td><td>✅</td></tr>
+<tr><td>Importance ratio \(\rho\)</td><td>✅</td></tr>
+<tr><td>KL penalty</td><td>✅ Through current policy</td></tr>
+</tbody>
+</table></div>
+
+<h3>What happens mathematically?</h3>
+<p>Ignoring clipping and KL for simplicity,</p>
+<div class="formula">\[L=-\rho_{i,t}A_i\]</div>
+<p>Taking the gradient,</p>
+<div class="formula">\[\boxed{
+\nabla_\theta L=
+-A_i\rho_{i,t}
+\nabla_\theta\log\pi_\theta(a_t|s_t)
+}\]</div>
+<ul>
+<li><strong>Positive advantage</strong> → increase sampled token probability.</li>
+<li><strong>Negative advantage</strong> → decrease sampled token probability.</li>
+<li><strong>Zero advantage</strong> → no policy reward gradient.</li>
+</ul>
+
+<h3>PyTorch implementation</h3>
+<pre><code># Only current_logp requires gradients
+current_logp = model_log_probs(model, tokens)
+
+ratio = torch.exp(current_logp - old_logp.detach())
+adv = advantages.detach().unsqueeze(-1)
+
+loss1 = ratio * adv
+loss2 = ratio.clamp(0.8, 1.2) * adv
+
+policy_loss = -torch.minimum(loss1, loss2)
+
+diff = ref_logp.detach() - current_logp
+kl = diff.exp() - diff - 1
+
+loss = ((policy_loss + beta * kl) * mask).sum() / mask.sum()
+
+optimizer.zero_grad()
+loss.backward()
+optimizer.step()</code></pre>
+
+<h3>Which tokens receive gradients?</h3>
+<p>Suppose one rollout generates:</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Token</th><th>Advantage</th><th>Update direction*</th></tr>
+</thead>
+<tbody>
+<tr><td>The</td><td>+1.5</td><td>↑</td></tr>
+<tr><td>answer</td><td>+1.5</td><td>↑</td></tr>
+<tr><td>is</td><td>+1.5</td><td>↑</td></tr>
+<tr><td>42</td><td>+1.5</td><td>↑</td></tr>
+</tbody>
+</table></div>
+<p>*Ignoring clipping and KL.</p>
+<p>Standard outcome-supervised GRPO broadcasts the <strong>same sequence-level advantage to every generated token</strong>, although their actual gradients differ.</p>
+<p>This is precisely the <strong>credit assignment problem</strong>. Even an irrelevant token like “The” receives positive reinforcement when the final answer is correct.</p>
+
+<h2 id="one-rollout">Worked example: one rollout of 1+1=2</h2>
+<p>Let's walk through <strong>actual model weight updates</strong> using 1+1=2.</p>
+<p>Assume:</p>
+<ul>
+<li>Prompt: 1+1=</li>
+<li>Vocabulary for simplicity: [2, 3]</li>
+<li>Correct answer: 2</li>
+<li>Learning rate: 0.5</li>
+<li>Clip: 0.2</li>
+</ul>
+
+<h3>Steps 1–6 — Generate advantage</h3>
+<p>Suppose GRPO generates four rollouts.</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Rollout</th><th>Answer</th><th>Reward</th><th>Advantage</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td>2</td><td>1</td><td>+1</td></tr>
+<tr><td>2</td><td>3</td><td>0</td><td>−1</td></tr>
+<tr><td>3</td><td>2</td><td>1</td><td>+1</td></tr>
+<tr><td>4</td><td>3</td><td>0</td><td>−1</td></tr>
+</tbody>
+</table></div>
+<p>Now focus on rollout 1.</p>
+
+<h3>Step 7 — Forward pass</h3>
+<p>The model converts hidden states into logits, then probabilities.</p>
+<pre><code>logits = model("1+1=")       # [0.0, 0.0]
+probs = softmax(logits)      # [0.5, 0.5]</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr><th>Token</th><th>Logit</th><th>Probability</th></tr>
+</thead>
+<tbody>
+<tr><td>2</td><td>0.0</td><td>50%</td></tr>
+<tr><td>3</td><td>0.0</td><td>50%</td></tr>
+</tbody>
+</table></div>
+<p>Calculate the ratio and loss.</p>
+<div class="formula">\[r=\frac{0.5}{0.5}=1\]</div>
+<div class="formula">\[Loss=-rA=-1\]</div>
+
+<h3>Step 8 — Backpropagation updates weights</h3>
+<p>For simplicity, train only the logit of token 2.</p>
+<pre><code>loss.backward()
+optimizer.step()</code></pre>
+<p>The gradient is:</p>
+<div class="formula">\[\frac{\partial L}{\partial z_2}=-0.5\]</div>
+<p>Gradient descent updates the parameter:</p>
+<div class="formula">\[z_2=0-0.5\times(-0.5)=0.25\]</div>
+<p>Now apply softmax again.</p>
+<div class="formula">\[P(2)=\frac{e^{0.25}}{e^{0.25}+e^0}=0.5622\]</div>
+<div class="scroll"><table>
+<thead>
+<tr><th>Token</th><th>Before training</th><th>After training</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>2</strong></td><td>50%</td><td><strong>56.22%</strong></td></tr>
+<tr><td>3</td><td>50%</td><td>43.78%</td></tr>
+</tbody>
+</table></div>
+<p><strong>The model has learned to prefer the correct answer.</strong></p>
+
+<h3>Step 9 — Repeat until clipping</h3>
+<p>Reuse the same rollout for several optimization steps.</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Iteration</th><th>Logit of 2</th><th>P(2)</th><th>Ratio</th><th>Loss</th><th>Gradient</th></tr>
+</thead>
+<tbody>
+<tr><td>0</td><td>0.000</td><td>50.00%</td><td>1.000</td><td>−1.000</td><td>−0.500</td></tr>
+<tr><td>1</td><td>0.250</td><td>56.22%</td><td>1.124</td><td>−1.124</td><td>−0.492</td></tr>
+<tr><td>2</td><td>0.496</td><td>62.16%</td><td>1.243</td><td>−1.200</td><td>0</td></tr>
+<tr><td>3</td><td>0.496</td><td>62.16%</td><td>1.243</td><td>−1.200</td><td>0</td></tr>
+</tbody>
+</table></div>
+<p>Clipping stops this sample from pushing the probability further.</p>
+<p>Then generate a <strong>new rollout batch</strong>, refresh \(\pi_{old}\), and continue training.</p>
+
+<h3>Complete runnable PyTorch example</h3>
+<pre><code>import torch
+
+# Simplified trainable model parameter
+z = torch.tensor(0.0, requires_grad=True)
+
+optimizer = torch.optim.SGD([z], lr=0.5)
+
+old_prob = torch.tensor(0.5)
+advantage = torch.tensor(1.0)
+
+for epoch in range(5):
+
+    # Step 7: Forward pass
+    logits = torch.stack([z, torch.zeros_like(z)])
+    probs = torch.softmax(logits, dim=0)
+
+    prob = probs[0]  # probability of token "2"
+    ratio = prob / old_prob
+
+    # Step 9: Clipped objective
+    surr1 = ratio * advantage
+    surr2 = ratio.clamp(0.8, 1.2) * advantage
+
+    loss = -torch.minimum(surr1, surr2)
+
+    # Step 8: Backpropagation
+    optimizer.zero_grad()
+    loss.backward()
+
+    print(
+        f"epoch={epoch} "
+        f"P(2)={prob.item():.4f} "
+        f"ratio={ratio.item():.4f} "
+        f"grad={z.grad.item():.4f}"
+    )
+
+    optimizer.step()</code></pre>
+
+<h3>How this works in a real LLM</h3>
+<pre class="mermaid">
+flowchart TD
+  A["Prompt: 1+1="] --&gt; B[Transformer weights θ]
+  B --&gt; C[Hidden state]
+  C --&gt; D[LM head]
+  D --&gt; E[Softmax probabilities]
+  E --&gt; F["P(2) = 0.50"]
+  F --&gt; G[Clipped policy loss]
+  H[Advantage +1] --&gt; G
+  I[Old probability 0.50] --&gt; G
+  G --&gt; J[Backpropagation]
+  J --&gt; K[AdamW updates θ]
+  K --&gt; B
+</pre>
+<p>In a real LLM, backpropagation updates trainable transformer parameters, potentially including attention, MLPs, embeddings and the LM head.</p>
+<p><strong>The fundamental difference from SFT:</strong></p>
+<ul>
+<li><strong>SFT:</strong> The teacher tells the model that 2 is correct.</li>
+<li><strong>RL:</strong> The model samples 2, receives a positive advantage, and increases the likelihood of generating it again.</li>
+</ul>
+
+<h2 id="comparison">Worked example: PPO vs GRPO vs DPO</h2>
+<p>Let's compare <strong>PPO vs GRPO vs DPO</strong> using exactly the same 1+1=2 example, from data generation to actual model weight updates.</p>
+
+<h3>Same training example</h3>
+<p>Assume the following simplified model.</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Parameter</th><th>Value</th></tr>
+</thead>
+<tbody>
+<tr><td>Prompt</td><td>1+1=</td></tr>
+<tr><td>Vocabulary</td><td>[2, 3]</td></tr>
+<tr><td>Initial logits</td><td>[0, 0]</td></tr>
+<tr><td>Initial probabilities</td><td>[0.5, 0.5]</td></tr>
+<tr><td>Learning rate</td><td>0.5</td></tr>
+<tr><td>PPO/GRPO clip</td><td>0.2</td></tr>
+<tr><td>DPO β</td><td>1.0</td></tr>
+<tr><td>Trainable parameter</td><td>Logit \(z\) of token 2</td></tr>
+</tbody>
+</table></div>
+<div class="formula">\[P(2)=\frac{e^z}{e^z+1}=\sigma(z)\]</div>
+<div class="formula">\[P(3)=1-P(2)\]</div>
+<p>Our goal is to increase \(P(2)\).</p>
+
+<h3>Steps 1–3 — Generate training data</h3>
+<h4>PPO and GRPO</h4>
+<p>Use \(\pi_{\text{old}}\) to generate four rollouts.</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Rollout</th><th>Response</th><th>Reward</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td>2</td><td>1</td></tr>
+<tr><td>2</td><td>3</td><td>0</td></tr>
+<tr><td>3</td><td>2</td><td>1</td></tr>
+<tr><td>4</td><td>3</td><td>0</td></tr>
+</tbody>
+</table></div>
+<pre><code>actions = torch.tensor([0, 1, 0, 1])
+rewards = torch.tensor([1., 0., 1., 0.])</code></pre>
+<h4>DPO</h4>
+<p>Prepare a preference pair, which could be constructed from the same rollouts.</p>
+<pre><code>{
+    "prompt": "1+1=",
+    "chosen": "2",
+    "rejected": "3"
+}</code></pre>
+<p>Standard DPO directly trains on preference pairs without requiring online generation or an explicit reward model during optimization.</p>
+
+<h3>Steps 4–6 — Calculate learning signals</h3>
+<pre class="mermaid">
+flowchart TD
+  A["Prompt: 1+1="] --&gt; B[π_old generates 4 responses]
+  B --&gt; C["Responses: 2, 3, 2, 3"]
+  C --&gt; D["Rewards: 1, 0, 1, 0"]
+  D --&gt; E[PPO]
+  D --&gt; F[GRPO]
+  E --&gt; G["Critic predicts V = 0.5"]
+  F --&gt; H["Group mean = 0.5, SD = 0.5"]
+  G --&gt; I["Adv: +0.5, −0.5, +0.5, −0.5"]
+  H --&gt; J["Adv: +1, −1, +1, −1"]
+</pre>
+<h4>PPO — Compare against critic</h4>
+<p>The critic predicts the expected future reward.</p>
+<div class="formula">\[V(s)=0.5\]</div>
+<p>For a single-token terminal response, GAE simplifies to:</p>
+<div class="formula">\[A_i=R_i-V(s)\]</div>
+<pre><code>values = torch.tensor([0.5, 0.5, 0.5, 0.5])
+
+adv = rewards - values
+
+# [0.5, -0.5, 0.5, -0.5]</code></pre>
+<h4>GRPO — Compare against sibling responses</h4>
+<div class="formula">\[A_i=\frac{R_i-\mu_R}{\sigma_R+\epsilon}\]</div>
+<pre><code>adv = (rewards - rewards.mean()) / (
+    rewards.std(unbiased=False) + 1e-8
+)
+
+# [1., -1., 1., -1.]</code></pre>
+<h4>DPO — Compare chosen and rejected responses</h4>
+<p>DPO uses an implicit reward derived from the policy and reference model.</p>
+<div class="formula">\[\hat r_\theta(x,y)=
+\beta\log\frac{\pi_\theta(y|x)}
+{\pi_{\text{ref}}(y|x)}\]</div>
+<p>Calculate the preference margin.</p>
+<div class="formula">\[m=\hat r_\theta(x,y^+)-\hat r_\theta(x,y^-)\]</div>
+<pre><code>chosen_reward = beta * (
+    chosen_logp - ref_chosen_logp
+)
+
+rejected_reward = beta * (
+    rejected_logp - ref_rejected_logp
+)
+
+margin = chosen_reward - rejected_reward</code></pre>
+<p>Initially, the current and reference models are identical, so the margin is zero.</p>
+<div class="scroll"><table>
+<thead>
+<tr><th></th><th>PPO</th><th>GRPO</th><th>DPO</th></tr>
+</thead>
+<tbody>
+<tr><td>Learning signal</td><td>GAE</td><td>Group normalization</td><td>Preference margin</td></tr>
+<tr><td>Correct 2</td><td>+0.5</td><td>+1</td><td>Chosen</td></tr>
+<tr><td>Incorrect 3</td><td>−0.5</td><td>−1</td><td>Rejected</td></tr>
+<tr><td>Critic</td><td>Yes</td><td>No</td><td>No</td></tr>
+<tr><td>Explicit advantage</td><td>Yes</td><td>Yes</td><td>No</td></tr>
+</tbody>
+</table></div>
+
+<h3>Step 7 — Calculate loss</h3>
+<h4>PPO and GRPO</h4>
+<p>Both calculate the importance ratio.</p>
+<div class="formula">\[\rho=\frac{\pi_\theta(a|s)}{\pi_{\text{old}}(a|s)}\]</div>
+<div class="formula">\[\boxed{
+L=-\mathbb E\left[
+\min(\rho A,\operatorname{clip}(\rho,0.8,1.2)A)
+\right]
+}\]</div>
+<pre><code>ratio = torch.exp(logp - old_logp)
+
+loss1 = ratio * adv
+loss2 = ratio.clamp(0.8, 1.2) * adv
+
+loss = -torch.minimum(loss1, loss2).mean()</code></pre>
+<h4>DPO</h4>
+<div class="formula">\[\boxed{
+L=-\log\sigma\left(
+\beta\left[
+\log\frac{\pi_\theta(y^+|x)}{\pi_{\text{ref}}(y^+|x)}
+-
+\log\frac{\pi_\theta(y^-|x)}{\pi_{\text{ref}}(y^-|x)}
+\right]\right)
+}\]</div>
+<pre><code>margin = beta * (
+    (chosen_logp - rejected_logp)
+    - (ref_chosen_logp - ref_rejected_logp)
+)
+
+loss = -F.logsigmoid(margin)</code></pre>
+<p>Initially:</p>
+<div class="formula">\[L_{DPO}=-\log\sigma(0)=0.6931\]</div>
+
+<h3>Step 8 — Actual backpropagation</h3>
+<p>This is the most important part.</p>
+<p>All three algorithms ultimately execute:</p>
+<pre><code>optimizer.zero_grad()
+loss.backward()
+optimizer.step()</code></pre>
+<p>But their loss functions produce different gradients.</p>
+<h4>PPO</h4>
+<p>For our balanced batch, before clipping activates:</p>
+<div class="formula">\[\frac{\partial L}{\partial z}=-0.25\]</div>
+<div class="formula">\[z_{\text{new}}=0-0.5(-0.25)=0.125\]</div>
+<div class="formula">\[P(2)=\sigma(0.125)=53.12\%\]</div>
+<h4>GRPO</h4>
+<div class="formula">\[\frac{\partial L}{\partial z}=-0.5\]</div>
+<div class="formula">\[z_{\text{new}}=0-0.5(-0.5)=0.25\]</div>
+<div class="formula">\[P(2)=\sigma(0.25)=56.22\%\]</div>
+<h4>DPO</h4>
+<p>In our two-token example, with \(\beta=1\) and a uniform reference policy, the loss simplifies to:</p>
+<div class="formula">\[L=-\log\sigma(z)\]</div>
+<div class="formula">\[\frac{\partial L}{\partial z}
+=\sigma(z)-1=-0.5\]</div>
+<div class="formula">\[z_{\text{new}}=0-0.5(-0.5)=0.25\]</div>
+<div class="formula">\[P(2)=\sigma(0.25)=56.22\%\]</div>
+<h4>First update comparison</h4>
+<div class="scroll"><table>
+<thead>
+<tr><th>Metric</th><th>PPO</th><th>GRPO</th><th>DPO</th></tr>
+</thead>
+<tbody>
+<tr><td>Initial P(2)</td><td>50%</td><td>50%</td><td>50%</td></tr>
+<tr><td>Initial loss</td><td>0</td><td>0</td><td>0.6931</td></tr>
+<tr><td>Gradient</td><td>−0.25</td><td>−0.50</td><td>−0.50</td></tr>
+<tr><td>Updated logit</td><td>0.125</td><td>0.250</td><td>0.250</td></tr>
+<tr><td><strong>New P(2)</strong></td><td><strong>53.12%</strong></td><td><strong>56.22%</strong></td><td><strong>56.22%</strong></td></tr>
+<tr><td>New P(3)</td><td>46.88%</td><td>43.78%</td><td>43.78%</td></tr>
+</tbody>
+</table></div>
+<p>Two important observations:</p>
+<ul>
+<li><strong>Zero loss does not mean zero gradient.</strong> PPO and GRPO initially have cancelling positive and negative loss values, while their gradients reinforce each other.</li>
+<li>The numerical differences depend on advantage normalization and hyperparameters. They do not establish which algorithm trains faster.</li>
+</ul>
+<p>GRPO has a larger update here because of advantage normalization. PPO can also normalize advantages, so this is not an inherent speed advantage.</p>
+
+<h3>Step 9 — Control further updates</h3>
+<p>Suppose all three algorithms reach \(P(2)=0.62\).</p>
+<h4>PPO and GRPO</h4>
+<div class="formula">\[\rho_{\text{correct}}=\frac{0.62}{0.5}=1.24\]</div>
+<div class="formula">\[\rho_{\text{incorrect}}=\frac{0.38}{0.5}=0.76\]</div>
+<div class="scroll"><table>
+<thead>
+<tr><th>Token</th><th>π_old</th><th>πθ</th><th>Ratio</th><th>Advantage direction</th><th>Result</th></tr>
+</thead>
+<tbody>
+<tr><td>2</td><td>0.50</td><td>0.62</td><td>1.24</td><td>Positive ↑</td><td>Clipped</td></tr>
+<tr><td>3</td><td>0.50</td><td>0.38</td><td>0.76</td><td>Negative ↓</td><td>Clipped</td></tr>
+</tbody>
+</table></div>
+<p>Both samples are clipped in their favorable directions.</p>
+<h4>DPO</h4>
+<div class="formula">\[\frac{\partial L}{\partial z}=0.62-1=-0.38\]</div>
+<p>DPO continues increasing the preference margin, with gradually diminishing gradients.</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>P(2)</th><th>PPO gradient</th><th>GRPO gradient</th><th>DPO gradient</th></tr>
+</thead>
+<tbody>
+<tr><td>50%</td><td>−0.250</td><td>−0.500</td><td>−0.500</td></tr>
+<tr><td>55%</td><td>−0.248</td><td>−0.495</td><td>−0.450</td></tr>
+<tr><td>62%</td><td>0</td><td>0</td><td>−0.380</td></tr>
+<tr><td>80%</td><td>0</td><td>0</td><td>−0.200</td></tr>
+<tr><td>95%</td><td>0</td><td>0</td><td>−0.050</td></tr>
+</tbody>
+</table></div>
+<p>This table assumes the same frozen rollout batch, fixed reference model, and no additional KL or entropy terms.</p>
+<p><strong>PPO and GRPO resume learning from fresh rollouts. DPO can continue optimizing the same preference dataset.</strong></p>
+
+<h3>Complete runnable PyTorch code</h3>
+<pre><code>import torch
+import torch.nn.functional as F
+
+
+def compute_gae(rewards, values, gamma=1.0, lam=0.95):
+    # rewards: [batch, tokens]
+    # values:  [batch, tokens + 1]
+    adv = torch.zeros_like(rewards)
+    gae = torch.zeros_like(rewards[:, 0])
+
+    for t in reversed(range(rewards.shape[1])):
+        delta = (
+            rewards[:, t]
+            + gamma * values[:, t + 1]
+            - values[:, t]
+        )
+
+        gae = delta + gamma * lam * gae
+        adv[:, t] = gae
+
+    return adv.detach()
+
+
+def compute_group_adv(rewards):
+    # rewards: [batch, group_size]
+    mean = rewards.mean(dim=-1, keepdim=True)
+    std = rewards.std(
+        dim=-1, keepdim=True, unbiased=False
+    )
+
+    return ((rewards - mean) / (std + 1e-8)).detach()
+
+
+def policy_loss(logp, old_logp, adv, eps=0.2):
+    ratio = torch.exp(logp - old_logp.detach())
+
+    surr1 = ratio * adv
+    surr2 = ratio.clamp(1 - eps, 1 + eps) * adv
+
+    return -torch.minimum(surr1, surr2).mean()
+
+
+def dpo_loss(logp, ref_logp, beta=1.0):
+    # Index 0 = chosen "2"
+    # Index 1 = rejected "3"
+    policy_margin = logp[0] - logp[1]
+    ref_margin = ref_logp[0] - ref_logp[1]
+
+    return -F.logsigmoid(
+        beta * (policy_margin - ref_margin.detach())
+    )
+
+
+def train(algorithm):
+
+    # One trainable model parameter
+    z = torch.tensor(0.0, requires_grad=True)
+    optimizer = torch.optim.SGD([z], lr=0.5)
+
+    # Fixed rollout data
+    actions = torch.tensor([0, 1, 0, 1])
+    rewards = torch.tensor([1., 0., 1., 0.])
+
+    # Frozen old and reference policies
+    with torch.no_grad():
+        old_logp = torch.log(torch.tensor([0.5, 0.5]))
+        ref_logp = old_logp.clone()
+
+    # Calculate advantages
+    if algorithm == "PPO":
+        # Each response has one token
+        # V(initial) = 0.5, V(terminal) = 0
+        values = torch.tensor([[0.5, 0.0]] * 4)
+
+        adv = compute_gae(
+            rewards[:, None], values
+        ).squeeze(-1)
+
+    elif algorithm == "GRPO":
+        adv = compute_group_adv(
+            rewards[None, :]
+        ).squeeze(0)
+
+    for epoch in range(8):
+
+        # Current policy πθ
+        logits = torch.stack([z, torch.zeros_like(z)])
+        logp = F.log_softmax(logits, dim=0)
+
+        # Algorithm-specific loss
+        if algorithm in ("PPO", "GRPO"):
+            loss = policy_loss(
+                logp[actions],
+                old_logp[actions],
+                adv
+            )
+
+        elif algorithm == "DPO":
+            loss = dpo_loss(logp, ref_logp)
+
+        # Shared backpropagation
+        optimizer.zero_grad()
+        loss.backward()
+
+        print(
+            f"{algorithm:5s} "
+            f"epoch={epoch} "
+            f"P(2)={logp[0].exp().item():.4f} "
+            f"loss={loss.item():.4f} "
+            f"grad={z.grad.item():.4f}"
+        )
+
+        optimizer.step()
+
+
+for algorithm in ["PPO", "GRPO", "DPO"]:
+    train(algorithm)</code></pre>
+<p>This educational implementation isolates actor optimization using fixed training data. It omits critic training, fresh rollout generation, KL penalties and multi-token masking.</p>
+
+<h2 id="choose">Which one, and when?</h2>
+
+<h3>The essential difference</h3>
+<div class="scroll"><table>
+<thead>
+<tr><th>Component</th><th>PPO</th><th>GRPO</th></tr>
+</thead>
+<tbody>
+<tr><td>Generate rollouts</td><td>π_old</td><td>π_old</td></tr>
+<tr><td>Calculate reward</td><td>Reward function</td><td>Reward function</td></tr>
+<tr><td><strong>Calculate advantage</strong></td><td><strong>Critic + GAE</strong></td><td><strong>Group comparison</strong></td></tr>
+<tr><td>Importance ratio</td><td>Same</td><td>Same</td></tr>
+<tr><td>Clipping</td><td>Same</td><td>Same</td></tr>
+<tr><td>Backpropagation</td><td>Same mechanism</td><td>Same mechanism</td></tr>
+<tr><td>Train critic</td><td>Yes</td><td>No</td></tr>
+</tbody>
+</table></div>
+<p><strong>For interview purposes, remember that GRPO primarily changes where the advantage comes from. Steps 7–9 retain PPO's core clipped policy optimization mechanism.</strong></p>
+
+<h3>Post-training interview cheat sheet</h3>
+<div class="scroll"><table>
+<thead>
+<tr><th>Dimension</th><th>PPO</th><th>GRPO</th><th>DPO</th></tr>
+</thead>
+<tbody>
+<tr><td>Full name</td><td>Proximal Policy Optimization</td><td>Group Relative Policy Optimization</td><td>Direct Preference Optimization</td></tr>
+<tr><td>Training paradigm</td><td>On-policy RL</td><td>On-policy RL</td><td>Offline preference optimization</td></tr>
+<tr><td>Learning signal</td><td>Critic-based advantage</td><td>Group-relative advantage</td><td>Preference margin</td></tr>
+<tr><td>Online rollout</td><td>Yes</td><td>Yes</td><td>No</td></tr>
+<tr><td>Critic</td><td>Yes</td><td>No</td><td>No</td></tr>
+<tr><td>Reward function</td><td>Required</td><td>Required</td><td>Preference labels</td></tr>
+<tr><td>Importance ratio</td><td>Token-level</td><td>Token-level</td><td>No rollout ratio</td></tr>
+<tr><td>Clipping</td><td>Yes</td><td>Yes</td><td>No</td></tr>
+<tr><td>Credit assignment</td><td>Token-level GAE</td><td>Typically response-level</td><td>Sequence-level preference</td></tr>
+<tr><td>Exploration during training</td><td>Yes</td><td>Yes</td><td>Limited to dataset</td></tr>
+<tr><td>Infrastructure complexity</td><td>High</td><td>Medium–high</td><td>Lower</td></tr>
+<tr><td>Main weakness</td><td>Critic accuracy and cost</td><td>Zero-variance groups</td><td>Dataset coverage</td></tr>
+</tbody>
+</table></div>
+
+<h3>When would you choose each?</h3>
+<p>For product-specific post-training, I would propose the following experiments.</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Product scenario</th><th>Algorithm</th><th>Reason</th></tr>
+</thead>
+<tbody>
+<tr><td>Agent memory retrieval preference</td><td><strong>DPO</strong></td><td>Existing good/bad retrieval pairs</td></tr>
+<tr><td>Agentic RAG with verifiable answers</td><td><strong>GRPO</strong></td><td>Automatically measurable task success</td></tr>
+<tr><td>Multi-turn agent orchestration</td><td><strong>PPO</strong></td><td>Intermediate decisions and delayed rewards</td></tr>
+<tr><td>Response style personalization</td><td><strong>DPO</strong></td><td>Human preference supervision</td></tr>
+<tr><td>Tool-use reasoning</td><td><strong>GRPO</strong></td><td>Executable verification</td></tr>
+</tbody>
+</table></div>
+<p>These are starting hypotheses to validate experimentally.</p>
+
+<h3>The 15-second interview answer</h3>
+<p>PPO learns by comparing outcomes against a learned critic. GRPO replaces that critic with relative comparisons among sampled responses. DPO directly optimizes preferences between chosen and rejected responses relative to a reference policy. All three update the same underlying language model through backpropagation, but differ in how they construct the learning signal and constrain policy changes.</p>
 </main>
 <footer class="foot"><div class="wrap">
-  <div class="cols">
-    <div><h2>Articles</h2><ul>
-      <li><a href="cliff-walking.html">Why SARSA takes the long way round</a></li>
-      <li><a href="ppo-grpo-dpo.html">PPO, GRPO and DPO, one step at a time</a></li>
-      <li><a href="post-training-questions.html">Twelve questions about LLM post-training</a></li></ul></div>
-    <div><h2>Learn</h2><ul>
-      <li><a href="index.html#path">Study path</a></li>
-      <li><a href="index.html#resources">Courses, books and tools</a></li></ul></div>
-    <div><h2>Code</h2><ul>
-      <li><a href="https://github.com/BichengWang/rl">GitHub repository</a></li>
-      <li><a href="https://github.com/BichengWang/rl/blob/main/LICENSE">MIT license</a></li></ul></div>
-  </div>
-  <p class="legal">By Bicheng Wang</p>
+  <p>By Bicheng Wang · <a href="https://github.com/BichengWang/rl">GitHub repository</a> · <a href="https://github.com/BichengWang/rl/blob/main/LICENSE">MIT license</a></p>
 </div></footer>
-<script src="js/cliff-walking.js"></script>
+<script src="js/advantage-walk.js"></script>
+<script src="js/clip-walk.js"></script>
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+mermaid.initialize({ startOnLoad: false, theme: "neutral", fontFamily: "Figtree, sans-serif" });
+await document.fonts.ready;
+await mermaid.run();
+</script>
 </body>
 </html>
