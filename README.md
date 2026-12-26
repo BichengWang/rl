@@ -26,7 +26,7 @@ Many RL methods either estimate values like this one, improve a policy directly,
 
 ## Article
 
-[PPO, GRPO and DPO](https://bichengwang.github.io/rl/): policies, reward, advantage, loss and a worked example, with two interactive figures.
+[PPO, GRPO and DPO](https://bichengwang.github.io/rl/): policies, reward, advantage, loss and worked examples, with two interactive figures and a complete PyTorch trainer.
 
 ## Lessons
 
