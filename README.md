@@ -1,6 +1,6 @@
 # RL learning
 
-Learning reinforcement learning from scratch: a study path, small Python implementations, and an article on PPO, GRPO and DPO.
+Learning reinforcement learning from scratch: a study path, small Python implementations, and articles on RL for language models.
 
 [Website](https://bichengwang.github.io/rl/) · [Code](https://github.com/BichengWang/rl) · [MIT license](https://github.com/BichengWang/rl/blob/main/LICENSE)
 
@@ -24,9 +24,10 @@ $$
 
 Many RL methods either estimate values like this one, improve a policy directly, or do both.
 
-## Article
+## Articles
 
-[PPO, GRPO and DPO](https://bichengwang.github.io/rl/): policies, reward, advantage, loss and worked examples, with two interactive figures and a complete PyTorch trainer.
+- Day 1: [PPO, GRPO and DPO](https://bichengwang.github.io/rl/day-1.html): policies, reward, advantage, loss and worked examples, with two interactive figures and a complete PyTorch trainer.
+- Day 2: [Common RL interview questions](https://bichengwang.github.io/rl/day-2.html): twelve questions with answers, from policy gradients to credit assignment, reward models and throughput.
 
 ## Lessons
 

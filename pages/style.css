@@ -39,8 +39,9 @@ details pre { margin-top: 0.6rem; }
 .top { position: sticky; top: 0; z-index: 2; background: rgb(255 255 255 / 0.92); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
 .top .wrap { display: flex; align-items: center; justify-content: space-between; min-height: 4rem; }
 .brand { font-size: 1.2rem; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); text-decoration: none; }
+.top nav { display: flex; gap: 1.4rem; }
 .top nav a { color: var(--ink); font-weight: 500; text-decoration: none; }
-.top nav a:hover { text-decoration: underline; }
+.top nav a:hover, .top nav a[aria-current] { text-decoration: underline; }
 .foot { background: var(--surface); color: var(--soft); font-size: 0.98rem; padding: 2rem 0; }
 .foot p { margin: 0; }
 .foot a { color: inherit; }
@@ -52,9 +53,13 @@ details pre { margin-top: 0.6rem; }
 .article h4 { margin: 1.6rem 0 0.6rem; }
 .article ul { margin: 0 0 1rem; padding-left: 1.4rem; }
 .article li { padding: 0.15rem 0; }
+.article h2 a { color: inherit; text-decoration: none; }
+.article h2 a:hover { color: var(--brand); text-decoration: underline; }
+.article blockquote { margin: 0 0 1.4rem; padding: 1.1rem 1.4rem; background: var(--tint); border-radius: 20px; }
+.article blockquote p { margin: 0; }
 .lead { font-size: 1.25rem; line-height: 1.5; color: var(--soft); margin: 1.2rem 0 2rem; }
 .toc { background: var(--surface); border-radius: var(--round); padding: 1.4rem 1.6rem; }
-.toc ol { margin: 0; padding-left: 1.6rem; columns: 20rem 2; }
+.toc ol { margin: 0; padding-left: 1.6rem; columns: 20rem 2; column-gap: 2.75rem; }
 .toc a { color: var(--ink); font-weight: 500; text-decoration: none; }
 .toc a:hover { color: var(--brand); text-decoration: underline; }
 .formula { overflow-x: auto; overflow-y: hidden; margin: 0 0 1rem; }

@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Common RL interview questions</title>
+<meta name="description" content="Twelve questions on RL post-training, answered: algorithm choice, policy gradients, clipping, GAE, credit assignment, reward models and throughput.">
+<link rel="canonical" href="https://bichengwang.github.io/rl/day-2.html">
+<meta property="og:title" content="Common RL interview questions">
+<meta property="og:description" content="Twelve questions on RL post-training, answered: algorithm choice, policy gradients, clipping, GAE, credit assignment, reward models and throughput.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230064e0'/%3E%3Cpath d='M7 23V11h18v12' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap">
+  <a class="brand" href="index.html">RL learning</a>
+  <nav aria-label="Main"><a href="day-1.html">Day 1</a><a href="day-2.html" aria-current="page">Day 2</a><a href="https://github.com/BichengWang/rl">GitHub</a></nav>
+</div></header>
+<main id="main" class="article">
+<h1>Common RL interview questions</h1>
+<p class="lead">Twelve questions on post-training, using agent memory and agentic RAG as running examples. Prepare each answer at three levels.</p>
+<ul>
+<li><strong>Algorithm</strong> — Can you derive and explain it?</li>
+<li><strong>Engineering</strong> — Can you implement, scale and debug it?</li>
+<li><strong>Product</strong> — Can you determine whether it actually improves user outcomes?</li>
+</ul>
+<p>The RL experiments below are proposed designs.</p>
+<nav class="toc" aria-label="Contents"><ol>
+  <li><a href="#choose">When would you choose SFT, DPO, PPO or GRPO?</a></li>
+  <li><a href="#policy-gradient">Derive the policy gradient and explain how it changes token probabilities.</a></li>
+  <li><a href="#clipping">Why does PPO use <code>min</code> and clipping?</a></li>
+  <li><a href="#policies">What distinguishes the current, old and reference policies?</a></li>
+  <li><a href="#gae">How does GAE balance bias and variance?</a></li>
+  <li><a href="#equal-rewards">What happens when every GRPO rollout receives the same reward?</a></li>
+  <li><a href="#credit">How would you assign credit across a 20-step agent trajectory?</a></li>
+  <li><a href="#reward-vs-quality">Training reward increases while product quality decreases. How do you debug it?</a></li>
+  <li><a href="#reward-model">How would you construct and validate a reward model?</a></li>
+  <li><a href="#forgetting">How do you prevent catastrophic forgetting during domain adaptation?</a></li>
+  <li><a href="#throughput">How would you double RL training throughput with fixed GPU resources?</a></li>
+  <li><a href="#what-to-improve">How would you decide whether to improve the model, harness, retrieval or training data?</a></li>
+  <li><a href="#priorities">Preparation priorities</a></li>
+  <li><a href="#readings">Five readings</a></li>
+</ol></nav>
+
+<h2 id="choose">1. When would you choose SFT, DPO, PPO or GRPO?</h2>
+<p><strong>Interview answer</strong></p>
+<blockquote>
+<p>I choose the algorithm based on the supervision available, whether exploration is necessary, and the cost of generating reliable feedback.</p>
+</blockquote>
+<div class="scroll"><table>
+<thead>
+<tr><th></th><th>SFT</th><th>DPO</th><th>PPO</th><th>GRPO</th></tr>
+</thead>
+<tbody>
+<tr><td>Learning signal</td><td>Demonstrations</td><td>Preference pairs</td><td>Scalar rewards</td><td>Relative group rewards</td></tr>
+<tr><td>Typical training</td><td>Offline</td><td>Offline</td><td>Online</td><td>Online</td></tr>
+<tr><td>Learned critic</td><td>No</td><td>No</td><td>Usually</td><td>No</td></tr>
+<tr><td>Explicit reward model</td><td>No</td><td>No</td><td>Optional</td><td>Optional</td></tr>
+<tr><td>Exploration during training</td><td>No</td><td>No</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>Main limitation</td><td>Imitation ceiling</td><td>Dataset coverage</td><td>Complexity and critic cost</td><td>Rollout cost and reward diversity</td></tr>
+</tbody>
+</table></div>
+
+<h3>My decision framework</h3>
+<pre class="mermaid">
+flowchart TD
+    A[Target behavior] --&gt; B{Reliable demonstrations?}
+    B --&gt;|Yes| C[SFT baseline]
+    B --&gt;|No| D{Available feedback}
+    C --&gt; D
+    D --&gt;|Offline preferences| E[DPO]
+    D --&gt;|Online rewards| F{Reliable value estimation?}
+    F --&gt;|Long horizon and useful critic| G[PPO]
+    F --&gt;|Multiple comparable samples| H[GRPO]
+</pre>
+
+<h3>Agent Memory example</h3>
+<div class="scroll"><table>
+<thead>
+<tr><th>Objective</th><th>My choice</th></tr>
+</thead>
+<tbody>
+<tr><td>Teach <code>WRITE</code>, <code>UPDATE</code>, <code>DELETE</code>, <code>RETRIEVE</code></td><td>SFT</td></tr>
+<tr><td>Prefer relevant memories over excessive personalization</td><td>DPO</td></tr>
+<tr><td>Optimize multi-session retention with delayed rewards</td><td>PPO</td></tr>
+<tr><td>Optimize memory routing using verifiable downstream answers</td><td>GRPO</td></tr>
+</tbody>
+</table></div>
+<p><strong>Going deeper:</strong> I would establish an SFT baseline first, then measure the remaining failure modes. I would introduce online RL when exploration offers measurable additional value.</p>
+<p>DPO removes the need to separately fit an explicit reward model, while GRPO replaces the learned critic with group-based advantage estimation (<a href="https://arxiv.org/abs/2305.18290">DPO</a>).</p>
+
+<h2 id="policy-gradient">2. Derive the policy gradient and explain how it changes token probabilities.</h2>
+
+<h3>Step 1 — Define the objective</h3>
+<p>Maximize expected trajectory reward.</p>
+<div class="formula">\[
+J(\theta)=\mathbb E_{\tau\sim\pi_\theta}[R(\tau)]
+\]</div>
+
+<h3>Step 2 — Apply the log-derivative trick</h3>
+<div class="formula">\[
+\begin{aligned}
+\nabla_\theta J
+&amp;=\sum_\tau R(\tau)\nabla_\theta P_\theta(\tau)\\
+&amp;=\mathbb E_\tau[
+R(\tau)\nabla_\theta\log P_\theta(\tau)]
+\end{aligned}
+\]</div>
+
+<h3>Step 3 — Decompose into tokens</h3>
+<p>Assuming environment transitions are independent of model parameters,</p>
+<div class="formula">\[
+\nabla_\theta\log P_\theta(\tau)
+=\sum_t\nabla_\theta\log\pi_\theta(a_t|s_t)
+\]</div>
+<p>Replace the trajectory reward with reward-to-go and subtract a state-dependent baseline.</p>
+<div class="formula">\[
+\boxed{
+\nabla_\theta J=
+\mathbb E\left[
+\sum_t A_t\nabla_\theta\log\pi_\theta(a_t|s_t)
+\right]
+}
+\]</div>
+<p>This is the fundamental policy gradient underlying PPO and GRPO (<a href="https://spinningup.openai.com/en/latest/spinningup/rl_intro3.html">Spinning Up</a>).</p>
+
+<h3>Step 4 — Explain what actually happens during backpropagation</h3>
+<p>For a sampled token \(a\), with logits \(z\),</p>
+<div class="formula">\[
+L=-A\log\pi_\theta(a|s)
+\]</div>
+<div class="formula">\[
+\boxed{
+\frac{\partial L}{\partial z_j}
+=A(p_j-\mathbf1[j=a])
+}
+\]</div>
+<p>Suppose the prompt is <code>1+1=</code> and the model samples <code>2</code>.</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Token</th><th>Probability</th><th>Gradient when \(A=1\)</th><th>Gradient descent direction</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td>0.2</td><td>+0.2</td><td>↓</td></tr>
+<tr><td><strong>2</strong></td><td><strong>0.5</strong></td><td><strong>−0.5</strong></td><td><strong>↑</strong></td></tr>
+<tr><td>3</td><td>0.3</td><td>+0.3</td><td>↓</td></tr>
+</tbody>
+</table></div>
+<p>A negative advantage reverses these directions.</p>
+<pre><code>log_probs = torch.log_softmax(logits, dim=-1)
+selected = log_probs.gather(-1, tokens.unsqueeze(-1)).squeeze(-1)
+
+loss = -(selected * advantages.detach()).mean()
+
+optimizer.zero_grad()
+loss.backward()
+optimizer.step()</code></pre>
+<p><strong>Key insight:</strong> The reward determines the direction and strength of reinforcement. The log probability provides the differentiable path back into model parameters. Shared parameters mean an actual update can also affect other contexts.</p>
+
+<h2 id="clipping">3. Why does PPO use <code>min</code> and clipping?</h2>
+<p><strong>Interview answer</strong></p>
+<blockquote>
+<p>PPO limits the incentive to make excessively large policy updates while preserving corrective gradients when the policy moves in the wrong direction.</p>
+</blockquote>
+<p>Define the importance ratio.</p>
+<div class="formula">\[
+r_t(\theta)=
+\frac{\pi_\theta(a_t|s_t)}
+{\pi_{\mathrm{old}}(a_t|s_t)}
+\]</div>
+<p>PPO maximizes</p>
+<div class="formula">\[
+\boxed{
+L=\mathbb E_t\left[
+\min\left(
+r_tA_t,
+\operatorname{clip}(r_t,1-\epsilon,1+\epsilon)A_t
+\right)\right]
+}
+\]</div>
+<p>Assume \(\epsilon=0.2\).</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Advantage</th><th>Ratio</th><th>Unclipped</th><th>Clipped</th><th>PPO objective</th><th>Gradient incentive</th></tr>
+</thead>
+<tbody>
+<tr><td>+1</td><td>1.5</td><td>1.5</td><td>1.2</td><td>1.2</td><td>Stop increasing</td></tr>
+<tr><td>+1</td><td>0.5</td><td>0.5</td><td>0.8</td><td>0.5</td><td>Increase</td></tr>
+<tr><td>−1</td><td>1.5</td><td>−1.5</td><td>−1.2</td><td>−1.5</td><td>Decrease</td></tr>
+<tr><td>−1</td><td>0.5</td><td>−0.5</td><td>−0.8</td><td>−0.8</td><td>Stop decreasing</td></tr>
+</tbody>
+</table></div>
+
+<h3>Why can't we simply clip the ratio?</h3>
+<p>Consider a good action with \(A=1\), whose probability accidentally decreased by 50%.</p>
+<p>Simply clipping produces a constant objective of \(0.8\), eliminating its corrective gradient.</p>
+<p>Using <code>min</code> retains the original \(0.5\) objective and its gradient.</p>
+<p><strong>Important caveat:</strong> PPO clipping does not guarantee a hard bound on policy divergence. I would also monitor approximate KL and clipping fraction (<a href="https://spinningup.openai.com/en/latest/algorithms/ppo.html">Spinning Up: PPO</a>).</p>
+
+<h2 id="policies">4. What distinguishes the current, old and reference policies?</h2>
+<div class="scroll"><table>
+<thead>
+<tr><th>Policy</th><th>Purpose</th><th>Update frequency</th></tr>
+</thead>
+<tbody>
+<tr><td>\(\pi_\theta\)</td><td>Model being optimized</td><td>Every optimizer step</td></tr>
+<tr><td>\(\pi_{\mathrm{old}}\)</td><td>Behavior policy that generated rollouts</td><td>Each rollout collection cycle in synchronous training</td></tr>
+<tr><td>\(\pi_{\mathrm{ref}}\)</td><td>Anchor preserving prior behavior</td><td>Usually frozen throughout a training stage</td></tr>
+</tbody>
+</table></div>
+<pre class="mermaid">
+flowchart TD
+    A[SFT checkpoint] --&gt; B[Reference policy]
+    A --&gt; C[Current policy]
+    C --&gt;|Snapshot| D[Old policy]
+    D --&gt; E[Generate rollouts]
+    E --&gt; F[Rewards and advantages]
+    F --&gt; G[PPO or GRPO loss]
+    C --&gt;|Current log probabilities| G
+    D --&gt;|Old log probabilities| G
+    B --&gt;|KL regularization| G
+    G --&gt;|Backpropagation| C
+</pre>
+
+<h3>Two different comparisons</h3>
+<p><strong>Current vs. old</strong> controls local policy updates.</p>
+<div class="formula">\[
+r_t=\exp(\log\pi_\theta-\log\pi_{\mathrm{old}})
+\]</div>
+<p><strong>Current vs. reference</strong> controls accumulated drift.</p>
+<div class="formula">\[
+D_{\mathrm{KL}}(\pi_\theta\|\pi_{\mathrm{ref}})
+\]</div>
+
+<h3>Common interview follow-up</h3>
+<p><strong>If current and old policies are identical initially, why does the model learn?</strong></p>
+<p>Because the ratio equals one, but its gradient is generally nonzero.</p>
+<div class="formula">\[
+r_t=1,\qquad
+\nabla_\theta r_t
+=r_t\nabla_\theta\log\pi_\theta(a_t|s_t)
+\]</div>
+<p><strong>Engineering insight:</strong> We can cache old log probabilities instead of keeping another complete copy of the old model resident in GPU memory.</p>
+
+<h2 id="gae">5. How does GAE balance bias and variance?</h2>
+<p><strong>Interview answer</strong></p>
+<blockquote>
+<p>Generalized Advantage Estimation combines temporal-difference residuals across multiple horizons. Lambda controls how strongly we rely on the learned critic versus observed future rewards.</p>
+</blockquote>
+
+<h3>TD error</h3>
+<div class="formula">\[
+\delta_t=r_t+\gamma V(s_{t+1})-V(s_t)
+\]</div>
+
+<h3>GAE</h3>
+<div class="formula">\[
+\boxed{
+A_t^{GAE}=\sum_{l=0}^{T-t-1}
+(\gamma\lambda)^l\delta_{t+l}
+}
+\]</div>
+<p>Equivalently,</p>
+<div class="formula">\[
+A_t=\delta_t+\gamma\lambda A_{t+1}
+\]</div>
+<div class="scroll"><table>
+<thead>
+<tr><th>Parameter</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td>\(\gamma\)</td><td>How much future reward matters</td></tr>
+<tr><td>\(\lambda\)</td><td>How much future TD information is incorporated</td></tr>
+</tbody>
+</table></div>
+<div class="scroll"><table>
+<thead>
+<tr><th>Lambda</th><th>Estimator</th><th>Typical bias</th><th>Typical variance</th></tr>
+</thead>
+<tbody>
+<tr><td>0</td><td>One-step TD</td><td>Higher with imperfect critic</td><td>Lower</td></tr>
+<tr><td>0.95</td><td>Multi-step GAE</td><td>Balanced</td><td>Balanced</td></tr>
+<tr><td>1</td><td>Monte Carlo minus baseline for complete episodes</td><td>Lower</td><td>Higher</td></tr>
+</tbody>
+</table></div>
+
+<h3>Python implementation</h3>
+<pre><code>def compute_gae(rewards, values, dones, gamma=0.99, lam=0.95):
+    advantages = torch.zeros_like(rewards)
+    gae = 0.0
+
+    for t in reversed(range(len(rewards))):
+        mask = 1.0 - dones[t].float()
+
+        delta = (
+            rewards[t]
+            + gamma * values[t + 1] * mask
+            - values[t]
+        )
+
+        gae = delta + gamma * lam * mask * gae
+        advantages[t] = gae
+
+    returns = advantages + values[:-1]
+    return advantages, returns</code></pre>
+<p>Here <code>values</code> contains \(T+1\) elements, and <code>dones</code> indicates true terminal states.</p>
+<p><strong>Going deeper:</strong> For long-horizon agent tasks, I would evaluate the critic's predictive quality before choosing lambda. An inaccurate critic can introduce substantial bias through aggressive bootstrapping (<a href="https://arxiv.org/pdf/1506.02438">GAE</a>).</p>
+
+<h2 id="equal-rewards">6. What happens when every GRPO rollout receives the same reward?</h2>
+<p>GRPO's standard outcome-based advantage is</p>
+<div class="formula">\[
+\boxed{
+A_i=\frac{R_i-\mu_G}{\sigma_G+\epsilon}
+}
+\]</div>
+<p>Consider eight rollouts.</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Rewards</th><th>Advantages</th><th>Learning signal</th></tr>
+</thead>
+<tbody>
+<tr><td><code>[1,1,1,1,1,1,1,1]</code></td><td>All zero</td><td>None from reward</td></tr>
+<tr><td><code>[0,0,0,0,0,0,0,0]</code></td><td>All zero</td><td>None from reward</td></tr>
+<tr><td><code>[1,0,1,0,1,0,1,0]</code></td><td>Approximately ±1</td><td>Informative</td></tr>
+</tbody>
+</table></div>
+<p>Without numerical stabilization, normalization can produce NaNs. KL regularization or auxiliary losses may still generate gradients.</p>
+
+<h3>How would I fix it?</h3>
+<div class="scroll"><table>
+<thead>
+<tr><th>Diagnosis</th><th>Intervention</th></tr>
+</thead>
+<tbody>
+<tr><td>All correct</td><td>Increase task difficulty</td></tr>
+<tr><td>All incorrect</td><td>Curriculum learning, better demonstrations</td></tr>
+<tr><td>Identical generations</td><td>Improve exploration</td></tr>
+<tr><td>Reward too coarse</td><td>Introduce validated partial-credit rewards</td></tr>
+<tr><td>Many zero-variance groups</td><td>Dynamic sampling, as in DAPO</td></tr>
+</tbody>
+</table></div>
+<p>DAPO explicitly addresses the loss of training signal from uniform-reward groups (<a href="https://arxiv.org/pdf/2503.14476">DAPO</a>).</p>
+
+<h3>Mathematical follow-up</h3>
+<p>For independent binary rewards with success probability \(p\) and group size \(G\),</p>
+<div class="formula">\[
+P(\text{informative group})
+=1-p^G-(1-p)^G
+\]</div>
+<p>For \(G=8\):</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Success probability</th><th>Informative group probability</th></tr>
+</thead>
+<tbody>
+<tr><td>1%</td><td>7.7%</td></tr>
+<tr><td>10%</td><td>57.0%</td></tr>
+<tr><td>50%</td><td>99.2%</td></tr>
+<tr><td>90%</td><td>57.0%</td></tr>
+<tr><td>99%</td><td>7.7%</td></tr>
+</tbody>
+</table></div>
+<p><strong>Key insight:</strong> Increasing group size improves the probability of observing reward diversity, but reduces prompt coverage under a fixed generation budget.</p>
+
+<h2 id="credit">7. How would you assign credit across a 20-step agent trajectory?</h2>
+<p><strong>Interview answer</strong></p>
+<blockquote>
+<p>I would treat credit assignment as estimating how much each decision changes expected downstream success. I would start with outcome rewards, introduce step-level value estimation, and selectively use counterfactual rollouts for high-impact decisions.</p>
+</blockquote>
+
+<h3>Example — Agent Memory</h3>
+<pre class="mermaid">
+flowchart TD
+    A[Step 1 Understand intent] --&gt; B[Step 3 Retrieve memory]
+    B --&gt; C[Step 7 Select conflicting record]
+    C --&gt; D[Step 12 Execute tool]
+    D --&gt; E[Step 20 Incorrect answer]
+    E --&gt; F[Terminal reward 0]
+    C --&gt; G[Alternative record]
+    G --&gt; H[Correct answer]
+    H --&gt; I[Terminal reward 1]
+</pre>
+<p>The critical mistake occurred at step 7. Uniform trajectory-level reinforcement provides limited information about where the failure originated.</p>
+
+<h3>I would evaluate four approaches</h3>
+<div class="scroll"><table>
+<thead>
+<tr><th>Method</th><th>Mechanism</th><th>Cost</th><th>Credit resolution</th></tr>
+</thead>
+<tbody>
+<tr><td>Outcome GRPO</td><td>Relative trajectory reward</td><td>Low additional cost</td><td>Trajectory</td></tr>
+<tr><td>PPO + GAE</td><td>Learned state values</td><td>Medium</td><td>Step/token</td></tr>
+<tr><td>Process reward model</td><td>Score intermediate decisions</td><td>Medium–high</td><td>Step</td></tr>
+<tr><td>Counterfactual rollouts</td><td>Branch from intermediate states</td><td>High</td><td>Decision</td></tr>
+</tbody>
+</table></div>
+
+<h3>Counterfactual credit assignment</h3>
+<p>At a state \(s_t\), sample alternative actions and estimate their downstream returns.</p>
+<div class="formula">\[
+Q(s_t,a_t)\approx
+\frac1K\sum_{k=1}^{K}R(\tau_k)
+\]</div>
+<div class="formula">\[
+A_t=Q(s_t,a_t)-V(s_t)
+\]</div>
+<p>Illustrative results:</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Step</th><th>Action</th><th>Estimated Q</th><th>Baseline V</th><th>Advantage</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td>Parse intent</td><td>0.82</td><td>0.80</td><td>+0.02</td></tr>
+<tr><td>3</td><td>Retrieve memory</td><td>0.85</td><td>0.80</td><td>+0.05</td></tr>
+<tr><td>7</td><td>Select stale memory</td><td>0.10</td><td>0.75</td><td><strong>−0.65</strong></td></tr>
+<tr><td>12</td><td>Correctly execute tool</td><td>0.12</td><td>0.10</td><td>+0.02</td></tr>
+</tbody>
+</table></div>
+
+<h3>A research direction</h3>
+<p>Train a lightweight credit-assignment model using sampled counterfactual estimates, then use it to predict step-level advantages at scale.</p>
+<p>I would validate it against uniform GRPO and PPO-GAE under equal compute, measuring downstream success and credit-estimation accuracy.</p>
+<p><strong>Implementation detail:</strong> Mask environment observations and external tool outputs from the policy loss. Only reinforce actions generated by the policy.</p>
+
+<h2 id="reward-vs-quality">8. Training reward increases while product quality decreases. How do you debug it?</h2>
+<p><strong>Interview answer</strong></p>
+<blockquote>
+<p>I would pause promotion of the checkpoint and investigate whether the divergence comes from reward misspecification, distribution shift, training instability, or an evaluation and serving mismatch.</p>
+</blockquote>
+
+<h3>Debugging framework</h3>
+<div class="scroll"><table>
+<thead>
+<tr><th>Suspected cause</th><th>Investigation</th><th>Intervention</th></tr>
+</thead>
+<tbody>
+<tr><td>Reward hacking</td><td>Inspect high-reward failures</td><td>Improve reward definition</td></tr>
+<tr><td>Reward model bias</td><td>Compare independent human preferences</td><td>Collect corrective preference pairs</td></tr>
+<tr><td>Distribution shift</td><td>Compare training and production slices</td><td>Rebalance data</td></tr>
+<tr><td>Overoptimization</td><td>Plot reward against independent quality and KL</td><td>Early stopping, regularization</td></tr>
+<tr><td>Entropy collapse</td><td>Measure entropy and generation diversity</td><td>Adjust exploration</td></tr>
+<tr><td>Training bug</td><td>Audit masks, rewards, log probabilities</td><td>Correct implementation</td></tr>
+<tr><td>Serving mismatch</td><td>Replay identical inputs through both stacks</td><td>Align templates, tools and decoding</td></tr>
+</tbody>
+</table></div>
+
+<h3>Agent Memory example</h3>
+<p>Suppose the reward encourages memory recall.</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Metric</th><th>Before RL</th><th>After RL</th></tr>
+</thead>
+<tbody>
+<tr><td>Training reward</td><td>0.65</td><td>0.92</td></tr>
+<tr><td>Memory recall</td><td>80%</td><td>96%</td></tr>
+<tr><td>Memory precision</td><td>90%</td><td>60%</td></tr>
+<tr><td>User task success</td><td>85%</td><td>72%</td></tr>
+</tbody>
+</table></div>
+<p><em>Illustrative numbers.</em></p>
+<p>The model learned to retrieve excessive memories, including irrelevant or stale information.</p>
+<p>I would redesign the objective around downstream task success.</p>
+<div class="formula">\[
+R=
+R_{\text{task}}
++\alpha R_{\text{relevance}}
+-\beta C_{\text{unnecessary retrieval}}
+-\eta C_{\text{latency}}
+\]</div>
+<p>Privacy and authorization violations should have explicit enforcement and release gates.</p>
+<p><strong>Going deeper:</strong> An independent evaluation set must remain outside the optimization loop. Reward overoptimization is a documented failure mode of RLHF (<a href="https://arxiv.org/abs/2210.10760">Gao et al.</a>).</p>
+
+<h2 id="reward-model">9. How would you construct and validate a reward model?</h2>
+<p><strong>Interview answer</strong></p>
+<blockquote>
+<p>I would treat reward modeling as a separate ML product with its own data pipeline, evaluation framework, distribution monitoring, and adversarial testing.</p>
+</blockquote>
+
+<h3>Architecture</h3>
+<pre class="mermaid">
+flowchart TD
+    A[Production task distribution] --&gt; B[Generate diverse candidates]
+    B --&gt; C[Human and expert preferences]
+    B --&gt; D[Programmatic verification]
+    C --&gt; E[Reward model training]
+    D --&gt; E
+    E --&gt; F[Independent validation]
+    F --&gt; G[RL optimization]
+    G --&gt; H[Discover reward exploits]
+    H --&gt; C
+</pre>
+
+<h3>Step 1 — Define the reward dimensions</h3>
+<p>For Agentic RAG:</p>
+<ul>
+<li>Answer correctness.</li>
+<li>Evidence grounding.</li>
+<li>Citation accuracy.</li>
+<li>Tool-use efficiency.</li>
+<li>Appropriate abstention.</li>
+<li>Safety and privacy.</li>
+</ul>
+<p>Use deterministic verification wherever reliable. Use learned rewards for subjective dimensions.</p>
+
+<h3>Step 2 — Train with pairwise preferences</h3>
+<p>Given a preferred response \(y_w\) and rejected response \(y_l\), use the Bradley–Terry model.</p>
+<div class="formula">\[
+P(y_w\succ y_l|x)
+=\sigma(r_\phi(x,y_w)-r_\phi(x,y_l))
+\]</div>
+<div class="formula">\[
+\boxed{
+L_{RM}=-\mathbb E[
+\log\sigma(r_w-r_l)]
+}
+\]</div>
+<pre><code>reward_chosen = reward_model(prompt, chosen)
+reward_rejected = reward_model(prompt, rejected)
+
+loss = -F.logsigmoid(
+    reward_chosen - reward_rejected
+).mean()</code></pre>
+<p>This is the standard pairwise reward-modeling approach used in InstructGPT (<a href="https://arxiv.org/pdf/2203.02155">InstructGPT</a>).</p>
+
+<h3>Step 3 — Validate</h3>
+<div class="scroll"><table>
+<thead>
+<tr><th>Evaluation</th><th>What it detects</th></tr>
+</thead>
+<tbody>
+<tr><td>Held-out pairwise accuracy</td><td>Ranking quality</td></tr>
+<tr><td>Preference probability calibration</td><td>Confidence reliability</td></tr>
+<tr><td>Cross-domain evaluation</td><td>Generalization</td></tr>
+<tr><td>Length-controlled evaluation</td><td>Verbosity bias</td></tr>
+<tr><td>Adversarial examples</td><td>Reward hacking</td></tr>
+<tr><td>Best-of-N evaluation</td><td>Behavior under optimization</td></tr>
+<tr><td>Independent human evaluation</td><td>Product alignment</td></tr>
+</tbody>
+</table></div>
+<p><strong>Most important follow-up:</strong> A reward model can achieve strong offline accuracy and still fail during RL because optimization actively searches for its weaknesses.</p>
+
+<h2 id="forgetting">10. How do you prevent catastrophic forgetting during domain adaptation?</h2>
+<p><strong>Interview answer</strong></p>
+<blockquote>
+<p>I would formulate domain adaptation as constrained optimization. Maximize domain-specific improvement while maintaining minimum performance across existing capabilities.</p>
+</blockquote>
+<div class="formula">\[
+\max_\theta J_{\text{domain}}(\theta)
+\]</div>
+<p>Subject to</p>
+<div class="formula">\[
+M_k(\theta)\geq M_k(\theta_0)-\epsilon_k
+\]</div>
+
+<h3>Techniques</h3>
+<div class="scroll"><table>
+<thead>
+<tr><th>Technique</th><th>Purpose</th></tr>
+</thead>
+<tbody>
+<tr><td>General-data replay</td><td>Preserve broad capabilities</td></tr>
+<tr><td>KL regularization</td><td>Limit policy drift</td></tr>
+<tr><td>Knowledge distillation</td><td>Preserve original model behavior</td></tr>
+<tr><td>Lower learning rate</td><td>Reduce destructive updates</td></tr>
+<tr><td>LoRA or adapters</td><td>Limit parameter changes</td></tr>
+<tr><td>Early stopping</td><td>Avoid excessive specialization</td></tr>
+<tr><td>Multi-task training</td><td>Maintain related capabilities</td></tr>
+</tbody>
+</table></div>
+
+<h3>Example training objective</h3>
+<div class="formula">\[
+L=
+L_{\text{domain}}
++\alpha L_{\text{replay}}
++\beta D_{\mathrm{KL}}
+(\pi_\theta\|\pi_{\mathrm{ref}})
+\]</div>
+<p>InstructGPT demonstrated that mixing pretraining updates with RLHF could substantially reduce regressions on general NLP benchmarks (<a href="https://arxiv.org/pdf/2203.02155">InstructGPT</a>).</p>
+
+<h3>Example release criteria</h3>
+<div class="scroll"><table>
+<thead>
+<tr><th>Capability</th><th>Proposed requirement</th></tr>
+</thead>
+<tbody>
+<tr><td>Domain task success</td><td>≥5 percentage-point improvement</td></tr>
+<tr><td>General reasoning</td><td>≤1 percentage-point regression</td></tr>
+<tr><td>Multilingual quality</td><td>≤1 percentage-point regression</td></tr>
+<tr><td>Safety</td><td>No material regression</td></tr>
+<tr><td>Agent latency</td><td>Within production SLA</td></tr>
+</tbody>
+</table></div>
+<p>These are illustrative thresholds that I would calibrate against business requirements and statistical uncertainty.</p>
+<p><strong>Going deeper:</strong> LoRA and KL regularization can reduce forgetting risk, but neither guarantees capability retention. Independent regression evaluation remains essential.</p>
+
+<h2 id="throughput">11. How would you double RL training throughput with fixed GPU resources?</h2>
+<p><strong>Interview answer</strong></p>
+<blockquote>
+<p>I would profile the entire RL iteration, identify the critical path, calculate the required speedup using Amdahl's law, and optimize generation, training and communication jointly.</p>
+</blockquote>
+
+<h3>Typical RL infrastructure</h3>
+<pre class="mermaid">
+flowchart TD
+    A[Prompt dataset] --&gt; B[Rollout workers]
+    B --&gt; C[Agent environment and tools]
+    C --&gt; B
+    B --&gt; D[Reward workers]
+    B --&gt; E[Reference log probabilities]
+    D --&gt; F[Advantage computation]
+    E --&gt; F
+    F --&gt; G[Actor training]
+    G --&gt; H[Weight synchronization]
+    H --&gt; B
+</pre>
+
+<h3>Step 1 — Profile</h3>
+<p>Illustrative synchronous training iteration:</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Component</th><th>Original</th><th>Target</th></tr>
+</thead>
+<tbody>
+<tr><td>Rollout generation</td><td>70s</td><td>28s</td></tr>
+<tr><td>Reward and environment</td><td>10s</td><td>5s</td></tr>
+<tr><td>Actor training</td><td>15s</td><td>13s</td></tr>
+<tr><td>Weight synchronization</td><td>5s</td><td>4s</td></tr>
+<tr><td><strong>Total</strong></td><td><strong>100s</strong></td><td><strong>50s</strong></td></tr>
+</tbody>
+</table></div>
+
+<h3>Step 2 — Optimize the bottlenecks</h3>
+<div class="scroll"><table>
+<thead>
+<tr><th>Bottleneck</th><th>Optimization</th></tr>
+</thead>
+<tbody>
+<tr><td>Rollout generation</td><td>vLLM/SGLang, continuous batching, prefix caching</td></tr>
+<tr><td>Long-tail responses</td><td>Length bucketing, asynchronous scheduling</td></tr>
+<tr><td>Repeated tool execution</td><td>Parallel execution, safe caching</td></tr>
+<tr><td>Reward computation</td><td>Batched inference, rule-based verification</td></tr>
+<tr><td>Training padding</td><td>Sequence packing, token-based batching</td></tr>
+<tr><td>GPU idle time</td><td>Overlap generation and training</td></tr>
+<tr><td>Weight synchronization</td><td>Efficient resharding and distributed transfer</td></tr>
+<tr><td>Zero-variance groups</td><td>Adaptive sampling and curriculum</td></tr>
+</tbody>
+</table></div>
+<p>HybridFlow, the framework behind veRL, specifically addresses RLHF execution and model resharding efficiency (<a href="https://arxiv.org/abs/2409.19256">HybridFlow</a>).</p>
+
+<h3>Step 3 — Apply Amdahl's law</h3>
+<p>If generation accounts for 70% of runtime, doubling generation speed only achieves:</p>
+<div class="formula">\[
+S=\frac{1}{0.3+0.7/2}
+=\boxed{1.54\times}
+\]</div>
+<p>Therefore, I need improvements across multiple stages or a larger generation speedup.</p>
+
+<h3>Step 4 — Protect learning quality</h3>
+<p>Asynchronous RL introduces policy staleness. I would monitor:</p>
+<ul>
+<li>Policy version lag.</li>
+<li>Importance ratio distribution.</li>
+<li>KL divergence.</li>
+<li>Clipping fraction.</li>
+<li>Reward diversity.</li>
+<li>Held-out task success.</li>
+</ul>
+<p><strong>The metric I ultimately optimize is</strong></p>
+<div class="formula">\[
+\boxed{
+\frac{\Delta\text{Held-out product quality}}
+{\text{GPU-hours}}
+}
+\]</div>
+<p>Raw tokens per second is an intermediate systems metric.</p>
+
+<h2 id="what-to-improve">12. How would you decide whether to improve the model, harness, retrieval or training data?</h2>
+<p><strong>Interview answer</strong></p>
+<blockquote>
+<p>I would decompose the system into independently testable components, run controlled interventions using oracle inputs, and estimate how much each component contributes to the end-to-end quality gap.</p>
+</blockquote>
+
+<h3>Example — Agentic RAG</h3>
+<pre class="mermaid">
+flowchart TD
+    A[User query] --&gt; B[Agent harness]
+    B --&gt; C[Retrieval and memory]
+    C --&gt; D[Context construction]
+    D --&gt; E[Language model]
+    E --&gt; F[Tool execution]
+    F --&gt; G[Final response]
+    H[Training data] --&gt; E
+</pre>
+
+<h3>Controlled intervention experiments</h3>
+<div class="scroll"><table>
+<thead>
+<tr><th>Experiment</th><th>What it diagnoses</th></tr>
+</thead>
+<tbody>
+<tr><td>Replace retrieved documents with gold evidence</td><td>Retrieval quality</td></tr>
+<tr><td>Replace tool decisions with expert actions</td><td>Harness and planning</td></tr>
+<tr><td>Provide ideal structured context</td><td>Context construction</td></tr>
+<tr><td>Substitute a stronger model</td><td>Model capability</td></tr>
+<tr><td>Add high-quality demonstrations</td><td>Behavior and data coverage</td></tr>
+<tr><td>Fine-tune on corrected failure examples</td><td>Learnability through post-training</td></tr>
+</tbody>
+</table></div>
+
+<h3>Hypothetical experiment results</h3>
+<div class="scroll"><table>
+<thead>
+<tr><th>Experiment</th><th>Task success</th><th>Improvement</th></tr>
+</thead>
+<tbody>
+<tr><td>Baseline</td><td>62%</td><td>—</td></tr>
+<tr><td>Gold retrieval</td><td>84%</td><td><strong>+22 pp</strong></td></tr>
+<tr><td>Oracle tool routing</td><td>70%</td><td>+8 pp</td></tr>
+<tr><td>Stronger model</td><td>68%</td><td>+6 pp</td></tr>
+<tr><td>Improved demonstrations</td><td>66%</td><td>+4 pp</td></tr>
+<tr><td>Gold retrieval + stronger model</td><td>91%</td><td>+29 pp</td></tr>
+</tbody>
+</table></div>
+<p>I would prioritize retrieval because it demonstrates the largest potential improvement, then verify whether a practical retrieval intervention captures that gain.</p>
+<p>These improvements can interact, so I would avoid treating them as additive causal contributions.</p>
+
+<h3>My decision framework</h3>
+<div class="scroll"><table>
+<thead>
+<tr><th>Observed failure</th><th>Primary intervention</th></tr>
+</thead>
+<tbody>
+<tr><td>Model lacks current factual information</td><td>Retrieval</td></tr>
+<tr><td>Correct information exists but is missing from context</td><td>Retrieval and context management</td></tr>
+<tr><td>Model receives correct evidence but ignores it</td><td>SFT, DPO or RL</td></tr>
+<tr><td>Agent repeatedly selects incorrect tools</td><td>Harness or policy training</td></tr>
+<tr><td>Target behavior is missing from demonstrations</td><td>Training data</td></tr>
+<tr><td>Model knows the solution but explores poorly</td><td>RL</td></tr>
+<tr><td>Deterministic workflow repeatedly fails</td><td>Harness engineering</td></tr>
+</tbody>
+</table></div>
+
+<h3>The closing answer</h3>
+<blockquote>
+<p>Before investing in RL, I would isolate whether the bottleneck is information availability, orchestration, or learned decision-making. Then I would design the training objective around the residual failure modes and validate improvement through end-to-end product metrics.</p>
+</blockquote>
+
+<h2 id="priorities">Preparation priorities</h2>
+<p>These are suggested priorities, not a verified interview rubric.</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Priority</th><th>Questions</th><th>Expected mastery</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>P0</strong></td><td>2, 3, 4, 5, 6</td><td>Derive and implement from scratch</td></tr>
+<tr><td><strong>P0</strong></td><td>7, 8, 9</td><td>Design experiments and defend trade-offs</td></tr>
+<tr><td><strong>P0</strong></td><td>11, 12</td><td>Lead a 45-minute system design discussion</td></tr>
+<tr><td><strong>P1</strong></td><td>1, 10</td><td>Demonstrate practical algorithm selection</td></tr>
+</tbody>
+</table></div>
+
+<h2 id="readings">Five readings</h2>
+<div class="scroll"><table>
+<thead>
+<tr><th>Resource</th><th>Questions</th></tr>
+</thead>
+<tbody>
+<tr><td><a href="https://spinningup.openai.com/en/latest/spinningup/rl_intro3.html">OpenAI — Introduction to Policy Optimization</a></td><td>2</td></tr>
+<tr><td><a href="https://spinningup.openai.com/en/latest/algorithms/ppo.html">OpenAI — PPO</a></td><td>3, 4</td></tr>
+<tr><td><a href="https://arxiv.org/abs/1506.02438">GAE original paper</a></td><td>5, 7</td></tr>
+<tr><td><a href="https://arxiv.org/pdf/2402.03300">DeepSeekMath — GRPO, Section 4</a></td><td>1, 4, 6</td></tr>
+<tr><td><a href="https://arxiv.org/abs/2409.19256">HybridFlow — veRL architecture</a></td><td>11</td></tr>
+</tbody>
+</table></div>
+<p>Questions 7, 8, 11 and 12 test design judgment. Questions 2–6 establish the mathematical credibility needed to support it.</p>
+</main>
+<footer class="foot"><div class="wrap">
+  <p>By Bicheng Wang · <a href="https://github.com/BichengWang/rl">GitHub repository</a> · <a href="https://github.com/BichengWang/rl/blob/main/LICENSE">MIT license</a></p>
+</div></footer>
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+mermaid.initialize({ startOnLoad: false, theme: "neutral", fontFamily: "Figtree, sans-serif" });
+await document.fonts.ready;
+await mermaid.run();
+</script>
+</body>
+</html>
