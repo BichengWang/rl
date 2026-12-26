@@ -35,6 +35,7 @@
   <li><a href="#gradient">Where does the gradient flow?</a></li>
   <li><a href="#one-rollout">Worked example: one rollout of 1+1=2</a></li>
   <li><a href="#comparison">Worked example: PPO vs GRPO vs DPO</a></li>
+  <li><a href="#full-run">Worked example: a full training run</a></li>
   <li><a href="#choose">Which one, and when?</a></li>
 </ol></nav>
 
@@ -122,33 +123,42 @@ flowchart TD
 <h3>Training workflow</h3>
 <pre class="mermaid">
 flowchart TD
-  A[SFT Model] --&gt; B[Current Policy πθ]
-  A --&gt; C[Frozen Reference πref]
-  B --&gt; D[Snapshot πold]
-  D --&gt; E[Generate Rollouts]
-  E --&gt; F["Compute Rewards &amp; Advantages"]
-  F --&gt; G[Compute Policy Loss]
-  B --&gt; G
-  C --&gt; G
-  D --&gt; G
-  G --&gt; H["Backprop &amp; Update πθ"]
-  H --&gt;|Next rollout batch| D
+  S[SFT model] --&gt; A["Current policy πθ"]
+  S --&gt; R["Frozen reference π_ref"]
+  A --&gt;|Snapshot| B["Frozen π_old"]
+  B --&gt; C["Generate: 1+1=2"]
+  C --&gt; D["Cache old probability 0.50"]
+  C --&gt; E["Reward = 1"]
+  E --&gt; F["PPO: critic → advantage"]
+  E --&gt; G["GRPO: group → advantage"]
+  A --&gt;|Score the same response| H["Current probability 0.55"]
+  H --&gt; I["Ratio = 0.55 / 0.50"]
+  D --&gt; I
+  I --&gt; J[Clipped policy loss]
+  F --&gt; J
+  G --&gt; J
+  R --&gt;|Optional KL| J
+  J --&gt; K[Backpropagation]
+  K --&gt;|Update weights| A
 </pre>
+<p><strong>GRPO removes the critic, not the old policy.</strong> PPO and GRPO both need \(\pi_\theta\) and \(\pi_{\text{old}}\).</p>
 
 <h3>How probabilities are generated</h3>
-<p>Suppose the prompt is 1 + 1 = and the sampled token is 2.</p>
+<p>Suppose the prompt is 1+1= and the sampled token is 2.</p>
 <div class="scroll"><table>
 <thead>
-<tr><th>Training step</th><th>π_old(2)</th><th>πθ(2)</th><th>Importance ratio</th></tr>
+<tr><th>Training stage</th><th>π_old(2)</th><th>πθ(2)</th><th>Importance ratio</th></tr>
 </thead>
 <tbody>
-<tr><td>Before update</td><td>0.50</td><td>0.50</td><td>1.00</td></tr>
-<tr><td>Gradient update 1</td><td>0.50</td><td>0.55</td><td>1.10</td></tr>
-<tr><td>Gradient update 2</td><td>0.50</td><td>0.60</td><td>1.20</td></tr>
-<tr><td>Gradient update 3</td><td>0.50</td><td>0.65</td><td>1.30</td></tr>
-<tr><td>Next rollout batch</td><td>0.65</td><td>0.65</td><td>1.00</td></tr>
+<tr><td>Generate rollout</td><td>0.50</td><td>0.50</td><td>1.00</td></tr>
+<tr><td>Update 1</td><td>0.50</td><td>0.55</td><td>1.10</td></tr>
+<tr><td>Update 2</td><td>0.50</td><td>0.59</td><td>1.18</td></tr>
+<tr><td>Update 3</td><td>0.50</td><td>0.62</td><td>1.24</td></tr>
+<tr><td>Next rollout batch</td><td><strong>0.62</strong></td><td>0.62</td><td>1.00</td></tr>
+<tr><td>Update 1</td><td>0.62</td><td>0.68</td><td>1.10</td></tr>
 </tbody>
 </table></div>
+<p><strong>π_old stays unchanged throughout one rollout batch. πθ changes after every optimizer step.</strong></p>
 <p>The importance ratio is:</p>
 <div class="formula">\[r_t(\theta)=
 \frac{\pi_\theta(y_t\mid x,y_{&lt;t})}
@@ -156,30 +166,34 @@ flowchart TD
 <p><strong>Both policies evaluate the same sampled tokens.</strong> Only the old policy generates the original rollout.</p>
 
 <h3>PyTorch implementation</h3>
-<pre><code># Step 1: Rollout with current model
+<pre><code># Rollout phase: the current weights are π_old until the first update
 with torch.no_grad():
     responses = model.generate(prompts)
     old_logps = get_log_probs(model, prompts, responses)
-    ref_logps = get_log_probs(ref_model, prompts, responses)
 
     rewards = reward_fn(responses)
-    advantages = compute_advantages(rewards)
 
-# Step 2: Multiple optimization epochs
+    if algorithm == "PPO":
+        values = critic(prompts, responses)  # V before each token, then a final 0
+        adv = compute_gae(rewards, values)
+    elif algorithm == "GRPO":
+        adv = compute_group_advantage(rewards, seq_len)
+
+# Training phase: several updates on the same responses
 for epoch in range(4):
-    logps = get_log_probs(model, prompts, responses)
+    logps = get_log_probs(model, prompts, responses)  # πθ, with updated weights
 
-    ratio = torch.exp(logps - old_logps)
+    ratio = torch.exp(logps - old_logps)              # πθ / π_old
 
     loss = -torch.minimum(
-        ratio * advantages,
-        ratio.clamp(0.8, 1.2) * advantages
+        ratio * adv,
+        ratio.clamp(0.8, 1.2) * adv
     ).mean()
 
     optimizer.zero_grad()
     loss.backward()
     optimizer.step()</code></pre>
-<p>Simplified PPO/GRPO policy loss, omitting KL and token masking.</p>
+<p>Simplified pseudocode for both algorithms. It omits KL, token masking and PPO's critic training. The two advantage functions are defined <a href="#advantage">below</a>.</p>
 
 <h3>Three important interview questions</h3>
 <p><strong>Q1. If π = π_old initially, ratio = 1, why is there still a gradient?</strong></p>
@@ -196,16 +210,17 @@ for epoch in range(4):
 </ul>
 <p><strong>Remember: π_old is the short-term anchor. π_ref is the long-term anchor.</strong></p>
 
-<h3>Where are π, π_old and π_ref?</h3>
+<h3>Which models does each algorithm use?</h3>
 <div class="scroll"><table>
 <thead>
-<tr><th>Model</th><th>PPO</th><th>GRPO</th><th>DPO</th></tr>
+<tr><th>Model</th><th>PPO</th><th>GRPO</th><th>DPO</th><th>Purpose</th></tr>
 </thead>
 <tbody>
-<tr><td>\(\pi_\theta\) current policy</td><td>✅</td><td>✅</td><td>✅</td></tr>
-<tr><td>\(\pi_{\text{old}}\) rollout policy</td><td>✅</td><td>✅</td><td>—</td></tr>
-<tr><td>\(\pi_{\text{ref}}\) reference policy</td><td>Optional KL</td><td>Optional KL</td><td>✅ Standard DPO</td></tr>
-<tr><td>\(V_\phi\) critic</td><td>✅</td><td>—</td><td>—</td></tr>
+<tr><td>\(\pi_\theta\) current policy</td><td>✅</td><td>✅</td><td>✅</td><td>The model being trained</td></tr>
+<tr><td>\(\pi_{\text{old}}\) rollout policy</td><td>✅</td><td>✅</td><td>—</td><td>Rollouts and importance ratio</td></tr>
+<tr><td>\(\pi_{\text{ref}}\) reference policy</td><td>Optional</td><td>Optional</td><td>✅</td><td>KL penalty; DPO's baseline</td></tr>
+<tr><td>\(V_\phi\) critic</td><td>✅</td><td>—</td><td>—</td><td>Advantage estimation</td></tr>
+<tr><td>Reward model</td><td>Optional</td><td>Optional</td><td>—</td><td>Scoring responses</td></tr>
 </tbody>
 </table></div>
 
@@ -394,47 +409,37 @@ optimizer.step()</code></pre>
 <tr><td>Token 3</td><td>1</td><td>0.7</td><td>0.3</td><td>0.300</td></tr>
 </tbody>
 </table></div>
-<pre><code>rewards = [0, 0, 1]
-values = [0.3, 0.5, 0.7, 0]
-
-gamma, lam = 1.0, 0.95
-adv = [0.0] * len(rewards)
-gae = 0
-
-for t in reversed(range(len(rewards))):
-    delta = rewards[t] + gamma * values[t+1] - values[t]
-    gae = delta + gamma * lam * gae
-    adv[t] = gae</code></pre>
-<h4>Calculate Advantage using GAE</h4>
+<h4>compute_gae()</h4>
 <pre><code>import torch
 
+@torch.no_grad()
 def compute_gae(rewards, values, gamma=1.0, lam=0.95):
+    # rewards: [batch, tokens]
+    # values:  [batch, tokens + 1], the last one is the terminal value 0
     advantages = torch.zeros_like(rewards)
-    gae = 0.0
+    gae = torch.zeros_like(rewards[:, 0])
 
     # Backward accumulation
-    for t in reversed(range(len(rewards))):
+    for t in reversed(range(rewards.shape[1])):
         # Step 1: TD error
-        delta = rewards[t] + gamma * values[t+1] - values[t]
+        delta = rewards[:, t] + gamma * values[:, t+1] - values[:, t]
 
         # Step 2: Accumulate future TD errors
         gae = delta + gamma * lam * gae
 
-        advantages[t] = gae
+        advantages[:, t] = gae
 
     return advantages
 
 
-# Four generated tokens, only final reward
-rewards = torch.tensor([0., 0., 0., 1.])
+# One response, four generated tokens, only final reward
+rewards = torch.tensor([[0., 0., 0., 1.]])
 
 # Critic predictions + terminal value
-values = torch.tensor([0.3, 0.4, 0.5, 0.9, 0.0])
+values = torch.tensor([[0.3, 0.4, 0.5, 0.9, 0.0]])
 
-adv = compute_gae(rewards, values)
-
-print(adv)
-# tensor([0.6417, 0.5703, 0.4950, 0.1000])</code></pre>
+print(compute_gae(rewards, values))
+# tensor([[0.6417, 0.5703, 0.4950, 0.1000]])</code></pre>
 <h4>Step-by-step calculation</h4>
 <p>Calculate <strong>from right to left</strong>.</p>
 <div class="scroll"><table>
@@ -465,47 +470,53 @@ print(adv)
 </tbody>
 </table></div>
 <p>Mean = 0.5, Std = 0.408.</p>
+<p>Every generated token within the same response typically shares the same advantage under outcome-based GRPO, so the function ends by copying each response's advantage to all of its tokens.</p>
+<h4>compute_group_advantage()</h4>
 <pre><code>import torch
 
-rewards = torch.tensor([1.0, 0.5, 0.0])
+@torch.no_grad()
+def compute_group_advantage(rewards, seq_len, eps=1e-8):
+    # rewards: [prompts, group_size]
+    # returns: [prompts, group_size, seq_len]
 
-adv = (rewards - rewards.mean()) / (
-    rewards.std(unbiased=False) + 1e-8
-)
-
-# tensor([1.2247, 0.0000, -1.2247])</code></pre>
-<p>Every generated token within the same response typically shares the same advantage under outcome-based GRPO.</p>
-<h4>Calculate Advantage without Critic</h4>
-<pre><code>import torch
-
-def compute_grpo_advantage(rewards):
-    # Shape: [batch_size, group_size]
+    # Step 1: Group statistics
     mean = rewards.mean(dim=1, keepdim=True)
     std = rewards.std(dim=1, keepdim=True, unbiased=False)
 
-    return (rewards - mean) / (std + 1e-8)
+    # Step 2: Normalize within each prompt
+    advantages = (rewards - mean) / (std + eps)
+
+    # Step 3: Broadcast to every generated token
+    return advantages.unsqueeze(-1).expand(-1, -1, seq_len)
 
 
-# Two prompts, four rollouts each
+# Two prompts, four rollouts each, four tokens per rollout
 rewards = torch.tensor([
     [1., 0., 1., 0.],
     [1., 1., 1., 0.],
 ])
 
-adv = compute_grpo_advantage(rewards)
+adv = compute_group_advantage(rewards, seq_len=4)
 
-print(adv)</code></pre>
-<p>Output:</p>
-<pre><code>tensor([
-    [ 1.0000, -1.0000,  1.0000, -1.0000],
-    [ 0.5774,  0.5774,  0.5774, -1.7321]
-])</code></pre>
-<p>Broadcast response-level advantages to tokens.</p>
-<pre><code># Assume each response contains 100 generated tokens
-token_adv = adv.unsqueeze(-1).expand(-1, -1, 100)
+print(adv.shape)     # torch.Size([2, 4, 4])
+print(adv[:, :, 0])  # every token in a response has this value
+# tensor([[ 1.0000, -1.0000,  1.0000, -1.0000],
+#         [ 0.5774,  0.5774,  0.5774, -1.7321]])</code></pre>
 
-print(token_adv.shape)
-# [2, 4, 100]</code></pre>
+<h3>The same response under both methods</h3>
+<p>Take the four-token response from the GAE example. For GRPO, suppose its group of four scored 1, 0, 1, 0.</p>
+<div class="scroll"><table>
+<thead>
+<tr><th></th><th>Token 1</th><th>Token 2</th><th>Token 3</th><th>Token 4</th></tr>
+</thead>
+<tbody>
+<tr><td>Reward</td><td>0</td><td>0</td><td>0</td><td>1</td></tr>
+<tr><td>Critic value</td><td>0.3</td><td>0.4</td><td>0.5</td><td>0.9</td></tr>
+<tr><td><strong>PPO advantage</strong></td><td>0.642</td><td>0.570</td><td>0.495</td><td>0.100</td></tr>
+<tr><td><strong>GRPO advantage</strong></td><td>1.000</td><td>1.000</td><td>1.000</td><td>1.000</td></tr>
+</tbody>
+</table></div>
+<p>Both functions run under <code>@torch.no_grad()</code>: advantages are fixed training signals. Gradients flow only through \(\pi_\theta\), and PPO trains its critic separately with a value loss.</p>
 
 <h3>Core difference</h3>
 <div class="scroll"><table>
@@ -832,45 +843,6 @@ optimizer.step()</code></pre>
 </table></div>
 <p>Clipping stops this sample from pushing the probability further.</p>
 <p>Then generate a <strong>new rollout batch</strong>, refresh \(\pi_{old}\), and continue training.</p>
-
-<h3>Complete runnable PyTorch example</h3>
-<pre><code>import torch
-
-# Simplified trainable model parameter
-z = torch.tensor(0.0, requires_grad=True)
-
-optimizer = torch.optim.SGD([z], lr=0.5)
-
-old_prob = torch.tensor(0.5)
-advantage = torch.tensor(1.0)
-
-for epoch in range(5):
-
-    # Step 7: Forward pass
-    logits = torch.stack([z, torch.zeros_like(z)])
-    probs = torch.softmax(logits, dim=0)
-
-    prob = probs[0]  # probability of token "2"
-    ratio = prob / old_prob
-
-    # Step 9: Clipped objective
-    surr1 = ratio * advantage
-    surr2 = ratio.clamp(0.8, 1.2) * advantage
-
-    loss = -torch.minimum(surr1, surr2)
-
-    # Step 8: Backpropagation
-    optimizer.zero_grad()
-    loss.backward()
-
-    print(
-        f"epoch={epoch} "
-        f"P(2)={prob.item():.4f} "
-        f"ratio={ratio.item():.4f} "
-        f"grad={z.grad.item():.4f}"
-    )
-
-    optimizer.step()</code></pre>
 
 <h3>How this works in a real LLM</h3>
 <pre class="mermaid">
@@ -1231,7 +1203,295 @@ def train(algorithm):
 
 for algorithm in ["PPO", "GRPO", "DPO"]:
     train(algorithm)</code></pre>
-<p>This educational implementation isolates actor optimization using fixed training data. It omits critic training, fresh rollout generation, KL penalties and multi-token masking.</p>
+<p>This educational implementation isolates actor optimization using fixed training data. It omits KL penalties and multi-token masking. The next section adds critic training and fresh rollouts.</p>
+
+<h2 id="full-run">Worked example: a full training run</h2>
+<p>So far every update reused one frozen batch, so PPO and GRPO stopped at about 62%. This program runs the whole loop: sample, score, compute advantages, update six times, then take a new snapshot and sample again.</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>P(correct) for 1+1=2</th><th>PPO</th><th>GRPO</th></tr>
+</thead>
+<tbody>
+<tr><td>Start</td><td>50.0%</td><td>50.0%</td></tr>
+<tr><td>First gradient update</td><td>53.1%</td><td>56.2%</td></tr>
+<tr><td>After batch 1</td><td>62.1%</td><td>62.2%</td></tr>
+<tr><td>After batch 5</td><td>87.0%</td><td>90.0%</td></tr>
+<tr><td>After batch 10</td><td>90.7%</td><td>93.4%</td></tr>
+<tr><td>After batch 20</td><td><strong>96.3%</strong></td><td><strong>97.1%</strong></td></tr>
+</tbody>
+</table></div>
+<p>Within batch 1, clipping stops both methods near 62%. <strong>Each fresh rollout resets the ratio to 1 and lets learning continue.</strong></p>
+
+<h3>When every answer is wrong</h3>
+<p>With <code>--two-step</code>, the model must answer 2 and then double it to 4. All four answers in the first batch are wrong, which separates the two methods.</p>
+<div class="scroll"><table>
+<thead>
+<tr><th>Batch 1: all rewards 0</th><th>PPO</th><th>GRPO</th></tr>
+</thead>
+<tbody>
+<tr><td>Baseline</td><td>Critic expects 0.5</td><td>Group mean is 0</td></tr>
+<tr><td>Token advantages</td><td>−0.475, −0.500</td><td>0, 0</td></tr>
+<tr><td>P(correct) before → after</td><td>25.0% → 27.3%</td><td>25.0% → 25.0%</td></tr>
+</tbody>
+</table></div>
+<p><strong>GRPO learns nothing from a group whose rewards are all equal.</strong> PPO still learns, because its critic expected more. GRPO starts to improve once a group contains both right and wrong answers: after 20 batches it reaches 92.0%, and PPO 89.0%.</p>
+<p>These are results from one random seed on a task the model simply memorizes. They show how the updates work, not which algorithm is better.</p>
+
+<h3>Complete program</h3>
+<p>Save it as <code>ppo_grpo.py</code>. It needs PyTorch, but no GPU or pretrained model. Start reading from <code>train()</code>.</p>
+<pre><code>pip install torch
+
+python ppo_grpo.py             # both algorithms, 20 batches
+python ppo_grpo.py --two-step  # two-token answers
+python ppo_grpo.py --trace     # print every update
+python ppo_grpo.py --test      # numerical checks</code></pre>
+<details>
+<summary>Show ppo_grpo.py</summary>
+<pre><code>"""Train PPO and GRPO from scratch on a tiny arithmetic task.
+
+    python -m pip install torch
+    python ppo_grpo.py
+    python ppo_grpo.py --two-step
+    python ppo_grpo.py --algo ppo --batches 1 --trace
+    python ppo_grpo.py --test
+
+The policy is a trainable table of next-token logits. It learns one prompt,
+so the results measure memorization, not arithmetic generalization. Trajectories
+are complete and equal length. No padding, KL penalty or entropy bonus.
+"""
+import argparse
+from copy import deepcopy
+
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+
+class Policy(nn.Module):
+    """At each prefix, predict two possible tokens with logits [z, 0]."""
+
+    def __init__(self):
+        super().__init__()
+        # States: 0 = prompt, 1 = after "2", 2 = after "3".
+        self.z = nn.Parameter(torch.zeros(3))
+
+    def forward(self, states):
+        z = self.z[states]
+        return torch.stack((z, torch.zeros_like(z)), dim=-1)
+
+    def log_probs(self, states, actions):
+        # Score the actual sampled tokens, keeping the gradient through pi.
+        logp = self(states).log_softmax(dim=-1)
+        return logp.gather(-1, actions.unsqueeze(-1)).squeeze(-1)
+
+
+class Critic(nn.Module):
+    """PPO's V(s). Predict the return BEFORE each sampled token."""
+
+    def __init__(self):
+        super().__init__()
+        self.v = nn.Parameter(torch.full((3,), 0.5))
+
+    def forward(self, states):
+        return self.v[states]
+
+
+@torch.no_grad()
+def rollout(pi_old, group_size, two_step):
+    """Generate G independent answers. Outputs have shape [G, T]."""
+    # First token is 2 or 3. Optional second token is 4 or 6.
+    state = torch.zeros(group_size, dtype=torch.long)
+    states, actions, tokens = [], [], []
+    for vocabulary in ([[2, 3], [4, 6]] if two_step else [[2, 3]]):
+        probs = pi_old(state).softmax(dim=-1)
+        # Binary categorical sampling. Action 0 selects the first token.
+        action = (torch.rand(group_size) &gt;= probs[:, 0]).long()
+        states.append(state)
+        actions.append(action)
+        tokens.append(torch.tensor(vocabulary)[action])
+        state = 1 + action
+    return tuple(torch.stack(x, dim=1) for x in (states, actions, tokens))
+
+
+def reward_fn(tokens):
+    """Exact-match verifier. Only the last step gets a reward."""
+    correct = torch.tensor([2, 4])[:tokens.size(1)]
+    rewards = torch.zeros_like(tokens, dtype=torch.float32)
+    rewards[:, -1] = (tokens == correct).all(dim=1).float()
+    return rewards
+
+
+@torch.no_grad()
+def compute_gae(rewards, values, gamma=1.0, lam=0.95):
+    """PPO. Rewards [G,T], values [G,T+1] with a final zero, output [G,T]."""
+    adv = torch.zeros_like(rewards)
+    running = torch.zeros_like(rewards[:, 0])
+    for t in reversed(range(rewards.size(1))):
+        delta = rewards[:, t] + gamma * values[:, t + 1] - values[:, t]
+        running = delta + gamma * lam * running
+        adv[:, t] = running
+    return adv
+
+
+@torch.no_grad()
+def compute_group_advantage(scores, seq_len, eps=1e-8):
+    """GRPO. Scores [prompts,G] -&gt; advantages [prompts,G,T]."""
+    mean = scores.mean(dim=1, keepdim=True)
+    std = scores.std(dim=1, keepdim=True, unbiased=False)
+    normalized = (scores - mean) / std.clamp_min(eps)
+    # A uniform group produces zero advantages on every token.
+    return normalized.unsqueeze(-1).expand(-1, -1, seq_len)
+
+
+def compute_policy_loss(logp, old_logp, adv, clip=0.2):
+    """Both methods use the same token-level clipped surrogate here."""
+    ratio = (logp - old_logp.detach()).exp()
+    adv = adv.detach()
+    raw = ratio * adv
+    clipped = ratio.clamp(1 - clip, 1 + clip) * adv
+    # Minimize the negative objective. Count only favorable clipped moves.
+    loss = -torch.minimum(raw, clipped).mean()
+    clip_fraction = (raw &gt; clipped).float().mean()
+    return loss, ratio.detach(), clip_fraction
+
+
+@torch.no_grad()
+def success_prob(pi, two_step):
+    """Exact probability of the fully correct sequence, without sampling."""
+    correct_path = torch.tensor([0, 1] if two_step else [0])
+    return pi(correct_path).softmax(-1)[:, 0].prod().item()
+
+
+def train(algo, *, batches=20, group_size=4, epochs=6, seed=40,
+          two_step=False, trace=False, quiet=False):
+    torch.manual_seed(seed)
+    pi = Policy()  # trainable pi_theta
+    actor_opt = torch.optim.SGD(pi.parameters(), lr=0.5)
+    if algo == "ppo":
+        critic = Critic()
+        critic_opt = torch.optim.SGD(critic.parameters(), lr=0.2)
+    elif algo != "grpo":
+        raise ValueError("Choose ppo or grpo")
+
+    if not quiet:
+        print(f"\n{algo.upper()}  |  " + ("1+1, then double the sum" if two_step else "1+1="))
+        print(f"Initial P(correct) = {success_prob(pi, two_step):.2%}")
+
+    for batch in range(1, batches + 1):
+        verbose = not quiet and (trace or batch == 1)
+        # Steps 1-2. Freeze ONCE per rollout batch, not once per epoch.
+        pi_old = deepcopy(pi).requires_grad_(False)
+        states, actions, tokens = rollout(pi_old, group_size, two_step)
+        old_logp = pi_old.log_probs(states, actions)
+        rewards = reward_fn(tokens)
+
+        # Steps 3-6. Compute fixed advantages before any optimization.
+        with torch.no_grad():
+            if algo == "ppo":
+                v_old = critic(states)
+                values = F.pad(v_old, (0, 1), value=0.0)  # terminal V = 0
+                adv = compute_gae(rewards, values)
+                targets = adv + v_old  # fixed lambda-return for critic regression
+            else:
+                scores = rewards.sum(dim=1).unsqueeze(0)  # one prompt, G answers
+                adv = compute_group_advantage(scores, tokens.size(1))[0]
+
+        if verbose:
+            print(f"Batch {batch} | sampled answers {tokens.tolist()}")
+            print("Terminal rewards:", rewards[:, -1].tolist())
+            if algo == "ppo":
+                print("V before each token:", v_old.tolist())
+            print("Token advantages:", [[round(x, 5) for x in row] for row in adv.tolist()])
+            print("First response, final token. grad_z is the batch gradient at this prefix.")
+            print("epoch   pi_old      pi    ratio   A       loss    grad_z   clip%   P(correct) after")
+
+        for epoch in range(1, epochs + 1):
+            # Steps 7-9. Re-score the SAME actions. Clip BEFORE backprop.
+            logp = pi.log_probs(states, actions)
+            loss, ratio, clip_fraction = compute_policy_loss(logp, old_logp, adv)
+            actor_opt.zero_grad()
+            loss.backward()
+            actor_opt.step()
+
+            # PPO only. Train the critic separately, without changing this batch's A.
+            if algo == "ppo":
+                value_loss = F.mse_loss(critic(states), targets)
+                critic_opt.zero_grad()
+                value_loss.backward()
+                critic_opt.step()
+
+            if verbose:
+                print(f"{epoch:5}  {old_logp[0,-1].exp().item():7.4f} "
+                      f"{logp[0,-1].exp().item():7.4f} {ratio[0,-1].item():7.4f} "
+                      f"{adv[0,-1].item():+5.2f} {loss.item():9.5f} "
+                      f"{pi.z.grad[states[0,-1]].item():+8.5f} {clip_fraction.item():6.0%} "
+                      f"{success_prob(pi, two_step):11.3%}")
+        if not quiet and (batch == 1 or batch % 5 == 0 or batch == batches):
+            print(f"After batch {batch:2}: P(correct) = {success_prob(pi, two_step):.3%}")
+    return pi
+
+
+def self_test():
+    close = torch.testing.assert_close
+    r = torch.tensor([[0., 0., 0., 1.]])
+    v = torch.tensor([[.3, .4, .5, .9, 0.]])
+    close(compute_gae(r, v), torch.tensor([[.6417375, .57025, .495, .1]]))
+    scores = torch.tensor([[1., 0., 1., 0.], [1., 1., 1., 1.]])
+    a = compute_group_advantage(scores, 2)
+    close(a[0, :, 0], torch.tensor([1., -1., 1., -1.]))
+    close(a[:, :, 0], a[:, :, 1])
+    close(a[1], torch.zeros_like(a[1]))
+
+    # At ratio 1 the loss can equal zero while the gradient is nonzero.
+    pi = Policy()
+    snapshot = deepcopy(pi).requires_grad_(False)
+    s = torch.zeros((4, 1), dtype=torch.long)
+    act = torch.tensor([[0], [1], [0], [1]])
+    old = snapshot.log_probs(s, act)
+    for scale in (0.5, 1.0):
+        pi.zero_grad()
+        loss, ratio, _ = compute_policy_loss(pi.log_probs(s, act), old, a[0, :, :1] * scale)
+        close(ratio, torch.ones_like(ratio))
+        close(loss, torch.tensor(0.0))
+        loss.backward()
+        close(pi.z.grad[0], torch.tensor(-0.5 * scale))
+        assert snapshot.z.grad is None
+
+    # Only favorable moves beyond the limit lose their gradient.
+    lp = torch.tensor([.65, .35, .65, .35]).log().requires_grad_()
+    loss, _, frac = compute_policy_loss(lp, torch.full_like(lp, .5).log(),
+                                        torch.tensor([1., -1., -1., 1.]))
+    loss.backward()
+    close(frac, torch.tensor(.5))
+    close(lp.grad, torch.tensor([0., 0., .325, -.175]))
+    for algo in ("ppo", "grpo"):
+        for two_step in (False, True):
+            trained = train(algo, two_step=two_step, quiet=True)
+            assert success_prob(trained, two_step) &gt; success_prob(Policy(), two_step)
+    print("Passed: GAE, group normalization, frozen policy, gradients, clipping and training.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--algo", choices=["both", "ppo", "grpo"], default="both")
+    parser.add_argument("--batches", type=int, default=20)
+    parser.add_argument("--epochs", type=int, default=6)
+    parser.add_argument("--group-size", type=int, default=4)
+    parser.add_argument("--seed", type=int, default=40)
+    parser.add_argument("--two-step", action="store_true", help="Generate the sum and its double.")
+    parser.add_argument("--trace", action="store_true", help="Print every batch in detail.")
+    parser.add_argument("--test", action="store_true", help="Run numerical checks and exit.")
+    args = parser.parse_args()
+    torch.set_num_threads(1)
+    if args.test:
+        self_test()
+    else:
+        if args.group_size &lt; 2 or min(args.batches, args.epochs) &lt; 1:
+            parser.error("Use group size &gt;= 2 and positive batch and epoch counts.")
+        for name in (["ppo", "grpo"] if args.algo == "both" else [args.algo]):
+            train(name, batches=args.batches, group_size=args.group_size, epochs=args.epochs,
+                  seed=args.seed, two_step=args.two_step, trace=args.trace)</code></pre>
+</details>
 
 <h2 id="choose">Which one, and when?</h2>
 
